@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-tinta: #14213d;
+  --color-sol: #fcbf49;
+  --color-papel: #f5f6f8;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+body {
+  @apply bg-papel text-tinta font-sans antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-sol);
+  outline-offset: 2px;
+}
