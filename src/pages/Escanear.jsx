@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import { ArrowLeft, Camera } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
@@ -9,6 +9,7 @@ const VACIO = { nombre: '', marca: '', cantidad: '', costo: '', venta: '' }
 
 export default function Escanear() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const { kiosco, productos, setProductos, recargar } = useKiosco()
 
@@ -20,6 +21,13 @@ export default function Escanear() {
   const [camara, setCamara] = useState(false)
   const [error, setError] = useState('')
   const inputRef = useRef(null)
+  const volver = () => {
+    if (location.state?.returnTo) {
+      navigate(-1)
+    } else {
+      navigate('/', { replace: true })
+    }
+  }
 
   const buscar = useCallback(
     async (cod) => {
@@ -228,7 +236,7 @@ export default function Escanear() {
         <button
           type="button"
           aria-label="Volver"
-          onClick={() => navigate(-1)}
+          onClick={volver}
           className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-tinta shadow-xs"
         >
           <ArrowLeft className="h-5 w-5" />
@@ -358,7 +366,7 @@ export default function Escanear() {
           </button>
           <button
             type="button"
-            onClick={otro}
+            onClick={volver}
             className="w-full py-2 text-xs font-semibold text-tinta/60 underline"
           >
             Cancelar

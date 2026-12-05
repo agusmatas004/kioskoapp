@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useKiosco } from '../context/KioscoContext'
 import { formatFechaLarga, formatHora, formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
@@ -7,6 +7,8 @@ import { Moon, Sun } from 'lucide-react'
 
 export default function Inicio({ theme, toggleTheme }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const volverA = `${location.pathname}${location.search}`
   const { productos, hoyStats, demoMode } = useKiosco()
   const [ahora, setAhora] = useState(() => new Date())
 
@@ -87,7 +89,9 @@ export default function Inicio({ theme, toggleTheme }) {
         </button>
         <button
           type="button"
-          onClick={() => navigate('/escanear')}
+          onClick={() =>
+            navigate('/escanear', { state: { returnTo: volverA } })
+          }
           className="rounded-2xl border-2 border-tinta bg-white py-3.5 text-center text-base font-bold text-tinta transition-transform active:scale-[0.98]"
         >
           Cargar producto
@@ -139,7 +143,8 @@ export default function Inicio({ theme, toggleTheme }) {
                     type="button"
                     onClick={() =>
                       navigate(
-                        `/escanear?codigo=${encodeURIComponent(p.codigo_barras)}`
+                        `/escanear?codigo=${encodeURIComponent(p.codigo_barras)}`,
+                        { state: { returnTo: volverA } }
                       )
                     }
                     className="shrink-0 rounded-xl bg-tinta px-4 py-2 text-xs font-bold text-white transition-transform active:scale-95"

@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Camera, Pencil } from 'lucide-react'
+import { Camera, Pencil, Trash2 } from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
 
 export default function Inventario() {
-  const { productos, actualizarProducto, subirPreciosPorMarca } = useKiosco()
+  const {
+    productos,
+    actualizarProducto,
+    eliminarProducto,
+    subirPreciosPorMarca,
+  } = useKiosco()
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState('todos') // todos | bajo | marca
   const [editandoId, setEditandoId] = useState(() => productos[0]?.id ?? null)
@@ -20,6 +25,8 @@ export default function Inventario() {
       : { precio_costo: '', precio_venta: '', stock: '' }
   })
   const [guardando, setGuardando] = useState(false)
+  const [eliminandoId, setEliminandoId] = useState(null)
+  const [errorEliminar, setErrorEliminar] = useState('')
 
   // Estado para "Subir por marca"
   const marcas = useMemo(
@@ -64,6 +71,31 @@ export default function Inventario() {
       setEditandoId(null)
     } finally {
       setGuardando(false)
+    }
+  }
+
+  async function borrarProducto(producto) {
+    if (
+      !window.confirm(
+        `¿Querés borrar "${producto.nombre}" del inventario?`
+      )
+    ) {
+      return
+    }
+
+    setErrorEliminar('')
+    setEliminandoId(producto.id)
+    try {
+      await eliminarProducto(producto.id)
+      if (editandoId === producto.id) setEditandoId(null)
+    } catch (error) {
+      setErrorEliminar(
+        error.code === '23503'
+          ? 'No se puede borrar este producto porque figura en ventas anteriores. Se conservó para mantener el historial.'
+          : error.message || 'No se pudo borrar el producto.'
+      )
+    } finally {
+      setEliminandoId(null)
     }
   }
 
@@ -200,6 +232,11 @@ export default function Inventario() {
       )}
 
       {/* Lista de productos */}
+      {errorEliminar && (
+        <p role="alert" className="mt-4 text-sm font-semibold text-red-700">
+          {errorEliminar}
+        </p>
+      )}
       <ul className="mt-4 space-y-2.5">
         {listaFiltrada.map((p) => {
           const editando = editandoId === p.id
@@ -317,7 +354,7 @@ export default function Inventario() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-sm font-extrabold text-tinta tabular-nums">
                   {formatPesos(p.precio_venta)}
                 </span>
@@ -325,9 +362,18 @@ export default function Inventario() {
                   type="button"
                   aria-label={`Editar ${p.nombre}`}
                   onClick={() => abrirEdicion(p)}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-papel text-tinta/70 transition-colors hover:bg-tinta/10"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-papel text-tinta/70 transition-colors hover:bg-tinta/10"
                 >
                   <Pencil className="h-4 w-4" strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Eliminar ${p.nombre}`}
+                  disabled={eliminandoId === p.id}
+                  onClick={() => borrarProducto(p)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700 transition-colors hover:bg-red-200 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" strokeWidth={2} />
                 </button>
               </div>
             </li>

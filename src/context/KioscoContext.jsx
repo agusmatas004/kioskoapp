@@ -195,6 +195,22 @@ export function KioscoProvider({ children }) {
     )
   }
 
+  async function eliminarProducto(id) {
+    if (!isSupabaseConfigured) {
+      setProductos((prev) => prev.filter((p) => p.id !== id))
+      return
+    }
+
+    const { error } = await supabase
+      .from('productos_kiosco')
+      .delete()
+      .eq('id', id)
+    if (error) throw error
+
+    setProductos((prev) => prev.filter((p) => p.id !== id))
+    notificarCambio()
+  }
+
   async function subirPreciosPorMarca(marca, porcentaje) {
     const factor = 1 + Number(porcentaje) / 100
     const afectados = productos.filter(
@@ -312,6 +328,7 @@ export function KioscoProvider({ children }) {
         loading,
         demoMode: !isSupabaseConfigured,
         actualizarProducto,
+        eliminarProducto,
         subirPreciosPorMarca,
         registrarVenta,
         recargar,
