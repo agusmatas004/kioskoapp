@@ -163,7 +163,7 @@ export default function Reportes() {
       </div>
 
       {/* Tarjeta principal con gráfico de barras */}
-      <section className="mt-4 rounded-3xl bg-tinta p-5 text-white shadow-sm">
+      <section className="mt-4 rounded-3xl bg-hero p-5 text-white shadow-sm">
         <p className="text-xs font-medium text-white/75">{datos.titulo}</p>
         <p className="mt-1 text-4xl font-extrabold tracking-tight text-sol tabular-nums">
           {formatPesos(datos.ganancia)}
@@ -179,15 +179,19 @@ export default function Reportes() {
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#cbd5e1', fontSize: 12, fontWeight: 600 }}
+                tick={{
+                  fill: 'var(--color-tinta)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
               />
               <Tooltip
                 cursor={{ fill: 'rgba(255,255,255,0.06)' }}
                 contentStyle={{
-                  backgroundColor: '#14213d',
+                  backgroundColor: 'var(--hero-surface)',
                   border: '1px solid rgba(255,255,255,0.15)',
                   borderRadius: '12px',
-                  color: '#fff',
+                  color: 'var(--hero-foreground)',
                   fontSize: '12px',
                 }}
                 formatter={(v) => [formatPesos(v), 'Ganancia']}
@@ -198,10 +202,10 @@ export default function Reportes() {
                     key={`bar-${idx}`}
                     fill={
                       entry.activo
-                        ? '#fcbf49'
+                        ? 'var(--color-sol)'
                         : entry.valor > 0
-                          ? '#4b5b7a'
-                          : '#263452'
+                          ? 'var(--chart-bar)'
+                          : 'var(--chart-bar-muted)'
                     }
                   />
                 ))}

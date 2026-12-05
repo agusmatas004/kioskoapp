@@ -1,14 +1,61 @@
 @import "tailwindcss";
 
 @theme {
-  --color-tinta: #14213d;
-  --color-sol: #fcbf49;
-  --color-papel: #f5f6f8;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --color-tinta: var(--on-surface);
+  --color-sol: #ffc329;
+  --color-papel: var(--background);
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-display: "Sora", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --on-surface: #191b23;
+  --background: #ede7dc;
+  --surface-card: #f7f3eb;
+  --primary: #0060ac;
+  --hero-surface: #2d3038;
+  --hero-foreground: #eff0fb;
+  --chart-bar: #64748b;
+  --chart-bar-muted: #414751;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --on-surface: #f3f4f6;
+  --background: #111827;
+  --surface-card: #1f2937;
+  --primary: #2563eb;
+  --hero-surface: #0b1220;
+  --hero-foreground: #eff0fb;
+  --chart-bar: #4b5b7a;
+  --chart-bar-muted: #263452;
+}
+
+.bg-white {
+  background-color: var(--surface-card);
+}
+
+.bg-tinta {
+  background-color: var(--primary);
+}
+
+.bg-hero {
+  background-color: var(--hero-surface);
+}
+
+.bg-sol.text-tinta {
+  color: #402d00;
 }
 
 body {
   @apply bg-papel text-tinta font-sans antialiased;
+}
+
+h1,
+h2,
+.hero-clock {
+  font-family: var(--font-display);
 }
 
 :focus-visible {

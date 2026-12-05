@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { useKiosco } from '../context/KioscoContext'
 import { formatFechaLarga, formatHora, formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
+import { Moon, Sun } from 'lucide-react'
 
-export default function Inicio() {
+export default function Inicio({ theme, toggleTheme }) {
   const navigate = useNavigate()
   const { productos, hoyStats, demoMode } = useKiosco()
   const [ahora, setAhora] = useState(() => new Date())
@@ -37,10 +38,27 @@ export default function Inicio() {
       </div>
 
       {/* Hero tarjeta reloj + métricas del día */}
-      <section className="mt-2.5 rounded-3xl bg-tinta px-6 py-5 text-white shadow-sm">
-        <p className="text-5xl font-extrabold tracking-tight leading-none tabular-nums">
-          {formatHora(ahora)}
-        </p>
+      <section className="mt-2.5 rounded-3xl bg-hero px-6 py-5 text-white shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <p className="hero-clock text-5xl font-extrabold tracking-tight leading-none tabular-nums">
+            {formatHora(ahora)}
+          </p>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={
+              theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'
+            }
+            title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Moon className="h-5 w-5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
 
         <div className="mt-5 grid grid-cols-2 gap-4">
           <div>
