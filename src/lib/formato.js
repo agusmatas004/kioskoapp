@@ -44,12 +44,10 @@ export function formatHora(date = new Date()) {
 }
 
 const PALETA_AVATAR = [
-  'bg-rose-100 text-rose-700',
-  'bg-amber-100 text-amber-800',
-  'bg-sky-100 text-sky-700',
-  'bg-emerald-100 text-emerald-700',
-  'bg-violet-100 text-violet-700',
-  'bg-orange-100 text-orange-700',
+  'bg-alerta/15 text-alerta',
+  'bg-sol/15 text-sol',
+  'bg-verde/15 text-verde',
+  'bg-white text-tinta/70',
 ]
 
 export function getAvatarStyle(nombre = '') {

@@ -8,6 +8,8 @@ import Vender from './pages/Vender'
 import Escanear from './pages/Escanear'
 import Reportes from './pages/Reportes'
 import Login from './pages/Login'
+import Caja from './pages/Caja'
+import Fiados from './pages/Fiados'
 
 function AppRoutes({ theme, toggleTheme }) {
   const { user, loading } = useKiosco()
@@ -34,6 +36,8 @@ function AppRoutes({ theme, toggleTheme }) {
         <Route path="/inventario" element={<Inventario />} />
         <Route path="/vender" element={<Vender />} />
         <Route path="/escanear" element={<Escanear />} />
+        <Route path="/caja" element={<Caja />} />
+        <Route path="/fiados" element={<Fiados />} />
         <Route path="/reportes" element={<Reportes />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -44,15 +48,16 @@ function AppRoutes({ theme, toggleTheme }) {
 
 export default function App() {
   const [theme, setTheme] = useState(
-    () => (localStorage.getItem('kiosco-theme') === 'dark' ? 'dark' : 'light')
+    () =>
+      localStorage.getItem('kiosco-theme-v2') === 'light' ? 'light' : 'dark'
   )
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.setItem('kiosco-theme', theme)
+    localStorage.setItem('kiosco-theme-v2', theme)
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#111827' : '#EDE7DC')
+      ?.setAttribute('content', theme === 'dark' ? '#121316' : '#EDE7DC')
   }, [theme])
 
   function toggleTheme() {

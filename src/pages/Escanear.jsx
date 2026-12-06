@@ -5,7 +5,15 @@ import { ArrowLeft, Camera } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { useKiosco } from '../context/KioscoContext'
 
-const VACIO = { nombre: '', marca: '', cantidad: '', costo: '', venta: '' }
+const VACIO = {
+  nombre: '',
+  marca: '',
+  categoria: '',
+  cantidad: '',
+  costo: '',
+  venta: '',
+  vencimiento: '',
+}
 
 export default function Escanear() {
   const navigate = useNavigate()
@@ -37,7 +45,7 @@ export default function Escanear() {
       setCodigo(cod)
 
       if (!isSupabaseConfigured) {
-        const local = productos.find((p) => p.codigo_barras === cod)
+        const local = productos.find((p) => p.barcode === cod)
         if (!local) {
           setProducto(null)
           setExistente(null)
@@ -45,16 +53,19 @@ export default function Escanear() {
           return setEstado('nuevo')
         }
         setProducto({
-          id: local.catalogo_id,
-          nombre: local.nombre,
-          marcas: { nombre: local.marca },
+          id: local.catalogId,
+          name: local.name,
+          brand: local.brand,
+          category: local.category,
         })
         setExistente(local)
         setForm({
           ...VACIO,
-          marca: local.marca,
-          costo: String(local.precio_costo),
-          venta: String(local.precio_venta),
+          marca: local.brand,
+          categoria: local.category,
+          costo: String(local.costPrice),
+          venta: String(local.salePrice),
+          vencimiento: local.expirationDate ?? '',
         })
         return setEstado('encontrado')
       }
@@ -74,18 +85,25 @@ export default function Escanear() {
 
       const { data: mio } = await supabase
         .from('productos_kiosco')
-        .select('*')
+        .select('id, categoria, stock, precio_costo, precio_venta, fecha_vencimiento')
         .eq('kiosco_id', kiosco.id)
         .eq('catalogo_id', cat.id)
         .maybeSingle()
 
-      setProducto(cat)
+      setProducto({
+        id: cat.id,
+        name: cat.nombre,
+        brand: cat.marcas?.nombre ?? '',
+        category: mio?.categoria ?? '',
+      })
       setExistente(mio)
       setForm({
         ...VACIO,
         marca: cat.marcas?.nombre ?? '',
+        categoria: mio?.categoria ?? '',
         costo: mio?.precio_costo ?? '',
         venta: mio?.precio_venta ?? '',
+        vencimiento: mio?.fecha_vencimiento ?? '',
       })
       setEstado('encontrado')
     },
@@ -132,14 +150,16 @@ export default function Escanear() {
         if (estado === 'nuevo') {
           const nuevoProd = {
             id: Date.now(),
-            catalogo_id: Date.now(),
-            codigo_barras: codigo,
-            nombre: form.nombre.trim(),
-            marca: form.marca.trim() || 'Sin marca',
+            catalogId: Date.now(),
+            barcode: codigo,
+            name: form.nombre.trim(),
+            brand: form.marca.trim() || 'Sin marca',
+            category: form.categoria.trim(),
             stock: Number(form.cantidad || 0),
-            stock_minimo: 5,
-            precio_costo: Number(form.costo),
-            precio_venta: Number(form.venta),
+            minStock: 5,
+            costPrice: Number(form.costo),
+            salePrice: Number(form.venta),
+            expirationDate: form.vencimiento || null,
           }
           setProductos((prev) => [nuevoProd, ...prev])
         } else if (existente) {
@@ -149,8 +169,11 @@ export default function Escanear() {
                 ? {
                     ...p,
                     stock: p.stock + Number(form.cantidad || 0),
-                    precio_costo: Number(form.costo),
-                    precio_venta: Number(form.venta),
+                    brand: form.marca.trim() || p.brand,
+                    category: form.categoria.trim() || p.category,
+                    costPrice: Number(form.costo),
+                    salePrice: Number(form.venta),
+                    expirationDate: form.vencimiento || null,
                   }
                 : p
             )
@@ -183,26 +206,31 @@ export default function Escanear() {
           .single()
         if (ec) throw ec
         catalogoId = c.id
-      } else if (!producto?.marcas?.nombre && form.marca.trim()) {
-        const { data: m, error: em } = await supabase
-          .from('marcas')
-          .upsert({ nombre: form.marca.trim() }, { onConflict: 'nombre' })
-          .select()
-          .single()
-        if (em) throw em
-        await supabase
-          .from('productos_catalogo')
-          .update({ marca_id: m.id })
-          .eq('id', catalogoId)
-          .is('marca_id', null)
+      } else {
+        if (!producto?.brand && form.marca.trim()) {
+          const { data: m, error: em } = await supabase
+            .from('marcas')
+            .upsert({ nombre: form.marca.trim() }, { onConflict: 'nombre' })
+            .select()
+            .single()
+          if (em) throw em
+          const { error: catalogError } = await supabase
+            .from('productos_catalogo')
+            .update({ marca_id: m.id })
+            .eq('id', catalogoId)
+            .is('marca_id', null)
+          if (catalogError) throw catalogError
+        }
       }
       const { error: ep } = await supabase.from('productos_kiosco').upsert(
         {
           kiosco_id: kiosco.id,
           catalogo_id: catalogoId,
+          categoria: form.categoria.trim(),
           stock: (existente?.stock ?? 0) + Number(form.cantidad || 0),
           precio_costo: Number(form.costo),
           precio_venta: Number(form.venta),
+          fecha_vencimiento: form.vencimiento || null,
         },
         { onConflict: 'kiosco_id,catalogo_id' }
       )
@@ -281,20 +309,22 @@ export default function Escanear() {
                 Encontrado en base de datos global
               </p>
               <p className="mt-1.5 text-lg font-extrabold text-tinta">
-                {producto.nombre}
+                {producto.name}
               </p>
               <p className="text-xs text-tinta/60">
-                {producto.marcas?.nombre
-                  ? `${producto.marcas.nombre} · `
-                  : ''}
+                {producto.brand ? `${producto.brand} · ` : ''}
                 Código {codigo}
               </p>
-              {!producto.marcas?.nombre && (
+              {!producto.brand && (
                 <label className="mt-3 block text-xs font-semibold text-tinta/70">
                   Marca (todavía no asignada)
                   <input placeholder="Ej: Coca-Cola" {...campo('marca')} />
                 </label>
               )}
+              <label className="mt-3 block text-xs font-semibold text-tinta/70">
+                Categoría
+                <input placeholder="Ej: Bebidas" {...campo('categoria')} />
+              </label>
               {existente && (
                 <p className="mt-2 text-xs text-tinta/80">
                   Ya lo tenés cargado. Stock actual: <b>{existente.stock}</b>.
@@ -317,6 +347,10 @@ export default function Escanear() {
               <label className="mt-3 block text-xs font-semibold text-tinta/70">
                 Marca
                 <input {...campo('marca')} />
+              </label>
+              <label className="mt-3 block text-xs font-semibold text-tinta/70">
+                Categoría
+                <input placeholder="Ej: Bebidas" {...campo('categoria')} />
               </label>
             </div>
           )}
@@ -355,6 +389,17 @@ export default function Escanear() {
               />
             </label>
           </div>
+          <label className="block text-xs font-semibold text-tinta/70">
+            Fecha de vencimiento (opcional)
+            <input
+              type="date"
+              value={form.vencimiento}
+              onChange={(event) =>
+                setForm({ ...form, vencimiento: event.target.value })
+              }
+              className="mt-1 w-full rounded-xl border border-tinta/15 bg-white px-4 py-3 text-sm text-tinta"
+            />
+          </label>
 
           {error && (
             <p role="alert" className="text-xs font-semibold text-red-700">

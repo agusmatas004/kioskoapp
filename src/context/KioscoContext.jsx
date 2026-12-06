@@ -1,20 +1,51 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
-import { DEMO_KIOSCO, DEMO_PRODUCTOS, DEMO_REPORTES } from '../lib/demoData'
+import {
+  DEMO_CLIENTES,
+  DEMO_KIOSCO,
+  DEMO_PRODUCTOS,
+  DEMO_REPORTES,
+  DEMO_TURNO_CAJA,
+} from '../lib/demoData'
+import { METODOS_PAGO } from '../lib/models'
 
 const KioscoContext = createContext(null)
 
 function mapProductoRow(row) {
   return {
     id: row.id,
-    catalogo_id: row.catalogo_id,
-    codigo_barras: row.productos_catalogo?.codigo_barras ?? '',
-    nombre: row.productos_catalogo?.nombre ?? 'Producto',
-    marca: row.productos_catalogo?.marcas?.nombre ?? 'Sin marca',
+    catalogId: row.catalogo_id,
+    barcode: row.productos_catalogo?.codigo_barras ?? '',
+    name: row.productos_catalogo?.nombre ?? 'Producto',
+    brand: row.productos_catalogo?.marcas?.nombre ?? 'Sin marca',
+    category: row.categoria ?? '',
     stock: Number(row.stock ?? 0),
-    stock_minimo: Number(row.stock_minimo ?? 5),
-    precio_costo: Number(row.precio_costo ?? 0),
-    precio_venta: Number(row.precio_venta ?? 0),
+    minStock: Number(row.stock_minimo ?? 5),
+    costPrice: Number(row.precio_costo ?? 0),
+    salePrice: Number(row.precio_venta ?? 0),
+    expirationDate: row.fecha_vencimiento ?? null,
+  }
+}
+
+function mapClienteRow(row) {
+  const transactions = (row.movimientos_cuenta ?? []).map((movement) => ({
+    id: movement.id,
+    date: movement.creado_en,
+    type: movement.tipo,
+    amount: Number(movement.monto),
+    paymentMethod: movement.medio_pago,
+  }))
+
+  return {
+    id: row.id,
+    name: row.nombre,
+    phone: row.telefono ?? '',
+    transactions,
+    balance: transactions.reduce(
+      (balance, movement) =>
+        balance + (movement.type === 'cargo' ? movement.amount : -movement.amount),
+      0
+    ),
   }
 }
 
@@ -22,28 +53,32 @@ export function KioscoProvider({ children }) {
   const [user, setUser] = useState(null)
   const [kiosco, setKiosco] = useState(null)
   const [productos, setProductos] = useState([])
-  const [hoyStats, setHoyStats] = useState(() =>
-    isSupabaseConfigured
-      ? { vendido: 0, ganancia: 0 }
-      : {
-          vendido: DEMO_REPORTES.hoy.vendido,
-          ganancia: DEMO_REPORTES.hoy.ganancia,
-        }
+  const [hoyStats, setHoyStats] = useState({
+    vendido: DEMO_REPORTES.hoy.vendido,
+    ganancia: DEMO_REPORTES.hoy.ganancia,
+    efectivo: DEMO_REPORTES.hoy.metodosPago.efectivo,
+    digital: DEMO_REPORTES.hoy.metodosPago.digital,
+    ventas: DEMO_REPORTES.hoy.ventas,
+  })
+  const [cajaActual, setCajaActual] = useState(
+    isSupabaseConfigured ? null : DEMO_TURNO_CAJA
   )
+  const [clientes, setClientes] = useState(isSupabaseConfigured ? [] : DEMO_CLIENTES)
   const [loading, setLoading] = useState(true)
   const syncChannelRef = useRef(null)
 
   const cargarDatosKiosco = useCallback(async (kioscoId) => {
     if (!supabase || !kioscoId) return
 
-    const { data: prods } = await supabase
+    const { data: prods, error: productsError } = await supabase
       .from('productos_kiosco')
       .select(
-        'id, catalogo_id, stock, stock_minimo, precio_costo, precio_venta, productos_catalogo(codigo_barras, nombre, marcas(nombre))'
+        'id, catalogo_id, categoria, stock, stock_minimo, precio_costo, precio_venta, fecha_vencimiento, productos_catalogo(codigo_barras, nombre, marcas(nombre))'
       )
       .eq('kiosco_id', kioscoId)
       .order('id', { ascending: true })
 
+    if (productsError) throw productsError
     if (prods) {
       setProductos(prods.map(mapProductoRow))
     }
@@ -51,26 +86,113 @@ export function KioscoProvider({ children }) {
     const inicioHoy = new Date()
     inicioHoy.setHours(0, 0, 0, 0)
 
-    const { data: ventasHoy } = await supabase
+    const { data: ventasHoy, error: salesError } = await supabase
       .from('ventas')
-      .select('total, venta_items(cantidad, precio_venta_unitario, precio_costo_unitario)')
+      .select('total, medio_pago, venta_items(cantidad, precio_venta_unitario, precio_costo_unitario)')
       .eq('kiosco_id', kioscoId)
       .gte('fecha', inicioHoy.toISOString())
 
+    if (salesError) throw salesError
     if (ventasHoy) {
-      let vendido = 0
-      let ganancia = 0
-      for (const v of ventasHoy) {
-        vendido += Number(v.total || 0)
-        for (const item of v.venta_items || []) {
-          const dif =
-            Number(item.precio_venta_unitario || 0) -
-            Number(item.precio_costo_unitario || 0)
-          ganancia += dif * Number(item.cantidad || 0)
-        }
-      }
-      setHoyStats({ vendido, ganancia })
+      const resumen = ventasHoy.reduce(
+        (stats, sale) => {
+          stats.vendido += Number(sale.total || 0)
+          stats.ventas += 1
+          if (sale.medio_pago === METODOS_PAGO.EFECTIVO) {
+            stats.efectivo += Number(sale.total || 0)
+          } else if (sale.medio_pago === METODOS_PAGO.DIGITAL) {
+            stats.digital += Number(sale.total || 0)
+          }
+          for (const item of sale.venta_items || []) {
+            stats.ganancia +=
+              (Number(item.precio_venta_unitario || 0) -
+                Number(item.precio_costo_unitario || 0)) *
+              Number(item.cantidad || 0)
+          }
+          return stats
+        },
+        { vendido: 0, ganancia: 0, efectivo: 0, digital: 0, ventas: 0 }
+      )
+      setHoyStats(resumen)
     }
+  }, [])
+
+  const cargarCajaActual = useCallback(async (kioscoId) => {
+    const { data: shift, error } = await supabase
+      .from('turnos_caja')
+      .select('id, abierto_en, efectivo_inicial, retiros_caja(id, monto, motivo, creado_en)')
+      .eq('kiosco_id', kioscoId)
+      .eq('estado', 'open')
+      .limit(1)
+      .maybeSingle()
+    if (error) throw error
+
+    if (!shift) {
+      setCajaActual(null)
+      return null
+    }
+
+    const [salesResult, paymentsResult] = await Promise.all([
+      supabase
+        .from('ventas')
+        .select('total')
+        .eq('turno_caja_id', shift.id)
+        .eq('medio_pago', METODOS_PAGO.EFECTIVO),
+      supabase
+        .from('movimientos_cuenta')
+        .select('monto')
+        .eq('turno_caja_id', shift.id)
+        .eq('tipo', 'pago')
+        .eq('medio_pago', METODOS_PAGO.EFECTIVO),
+    ])
+    if (salesResult.error) throw salesResult.error
+    if (paymentsResult.error) throw paymentsResult.error
+
+    const retiros = shift.retiros_caja ?? []
+    const efectivoVentas = (salesResult.data ?? []).reduce(
+      (total, sale) => total + Number(sale.total || 0),
+      0
+    )
+    const pagosEnEfectivo = (paymentsResult.data ?? []).reduce(
+      (total, payment) => total + Number(payment.monto || 0),
+      0
+    )
+    const retirosTotal = retiros.reduce(
+      (total, withdrawal) => total + Number(withdrawal.monto || 0),
+      0
+    )
+    const cashSales = efectivoVentas + pagosEnEfectivo
+    const currentShift = {
+      id: shift.id,
+      openedAt: shift.abierto_en,
+      closedAt: null,
+      initialCash: Number(shift.efectivo_inicial),
+      cashSales,
+      withdrawals: retiros.map((withdrawal) => ({
+        id: withdrawal.id,
+        amount: Number(withdrawal.monto),
+        reason: withdrawal.motivo,
+        timestamp: withdrawal.creado_en,
+      })),
+      expectedCash: Number(shift.efectivo_inicial) + cashSales - retirosTotal,
+      actualCash: null,
+      status: 'open',
+    }
+    setCajaActual(currentShift)
+    return currentShift
+  }, [])
+
+  const cargarClientes = useCallback(async (kioscoId) => {
+    const { data, error } = await supabase
+      .from('clientes')
+      .select('id, nombre, telefono, movimientos_cuenta(id, tipo, monto, creado_en, medio_pago)')
+      .eq('kiosco_id', kioscoId)
+      .order('nombre')
+    if (error) throw error
+
+    const mapped = (data ?? []).map(mapClienteRow)
+    setClientes(mapped)
+    return mapped
   }, [])
 
   const inicializarSesion = useCallback(
@@ -79,32 +201,42 @@ export function KioscoProvider({ children }) {
         setUser(null)
         setKiosco(null)
         setProductos([])
+        setClientes([])
+        setCajaActual(null)
         setLoading(false)
         return
       }
       setUser(sessionUser)
 
-      let { data: k } = await supabase
+      let { data: k, error } = await supabase
         .from('kioscos')
         .select('id, nombre')
         .eq('owner_id', sessionUser.id)
         .limit(1)
         .maybeSingle()
+      if (error) throw error
 
       if (!k) {
-        const { data: creado } = await supabase
+        const { data: creado, error: createError } = await supabase
           .from('kioscos')
           .insert({ nombre: 'Mi Kiosco', owner_id: sessionUser.id })
           .select('id, nombre')
           .single()
+        if (createError) throw createError
         k = creado
       }
 
       setKiosco(k)
-      if (k) await cargarDatosKiosco(k.id)
+      if (k) {
+        await Promise.all([
+          cargarDatosKiosco(k.id),
+          cargarCajaActual(k.id),
+          cargarClientes(k.id),
+        ])
+      }
       setLoading(false)
     },
-    [cargarDatosKiosco]
+    [cargarCajaActual, cargarClientes, cargarDatosKiosco]
   )
 
   useEffect(() => {
@@ -112,6 +244,8 @@ export function KioscoProvider({ children }) {
       setUser({ id: 'demo-user', email: 'demo@kiosco.app' })
       setKiosco(DEMO_KIOSCO)
       setProductos(DEMO_PRODUCTOS)
+      setClientes(DEMO_CLIENTES)
+      setCajaActual(DEMO_TURNO_CAJA)
       setLoading(false)
       return
     }
@@ -136,6 +270,8 @@ export function KioscoProvider({ children }) {
       .channel(`kiosco-sync-${kiosco.id}`)
       .on('broadcast', { event: 'datos_actualizados' }, () => {
         cargarDatosKiosco(kiosco.id)
+        cargarCajaActual(kiosco.id)
+        cargarClientes(kiosco.id)
       })
       .on(
         'postgres_changes',
@@ -145,7 +281,10 @@ export function KioscoProvider({ children }) {
           table: 'productos_kiosco',
           filter: `kiosco_id=eq.${kiosco.id}`,
         },
-        () => cargarDatosKiosco(kiosco.id)
+        () => {
+          cargarDatosKiosco(kiosco.id)
+          cargarCajaActual(kiosco.id)
+        }
       )
       .on(
         'postgres_changes',
@@ -155,7 +294,10 @@ export function KioscoProvider({ children }) {
           table: 'ventas',
           filter: `kiosco_id=eq.${kiosco.id}`,
         },
-        () => cargarDatosKiosco(kiosco.id)
+        () => {
+          cargarDatosKiosco(kiosco.id)
+          cargarCajaActual(kiosco.id)
+        }
       )
       .subscribe()
 
@@ -164,7 +306,7 @@ export function KioscoProvider({ children }) {
       syncChannelRef.current = null
       supabase.removeChannel(channel)
     }
-  }, [kiosco?.id, cargarDatosKiosco])
+  }, [kiosco?.id, cargarCajaActual, cargarClientes, cargarDatosKiosco])
 
   function notificarCambio() {
     syncChannelRef.current?.send({
@@ -181,15 +323,23 @@ export function KioscoProvider({ children }) {
       )
       return
     }
+
+    const update = {}
+    if ('costPrice' in cambios) update.precio_costo = Number(cambios.costPrice)
+    if ('salePrice' in cambios) update.precio_venta = Number(cambios.salePrice)
+    if ('stock' in cambios) update.stock = Number(cambios.stock)
+    if ('minStock' in cambios) update.stock_minimo = Number(cambios.minStock)
+    if ('expirationDate' in cambios) {
+      update.fecha_vencimiento = cambios.expirationDate || null
+    }
+    if ('category' in cambios) update.categoria = cambios.category
+
     const { error } = await supabase
       .from('productos_kiosco')
-      .update({
-        precio_costo: Number(cambios.precio_costo),
-        precio_venta: Number(cambios.precio_venta),
-        stock: Number(cambios.stock),
-      })
+      .update(update)
       .eq('id', id)
     if (error) throw error
+
     setProductos((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...cambios } : p))
     )
@@ -214,17 +364,17 @@ export function KioscoProvider({ children }) {
   async function subirPreciosPorMarca(marca, porcentaje) {
     const factor = 1 + Number(porcentaje) / 100
     const afectados = productos.filter(
-      (p) => p.marca.toLowerCase() === marca.toLowerCase()
+      (p) => p.brand.toLowerCase() === marca.toLowerCase()
     )
     if (!afectados.length) return 0
 
     if (!isSupabaseConfigured) {
       setProductos((prev) =>
         prev.map((p) =>
-          p.marca.toLowerCase() === marca.toLowerCase()
+          p.brand.toLowerCase() === marca.toLowerCase()
             ? {
                 ...p,
-                precio_venta: Math.round(p.precio_venta * factor),
+                salePrice: Math.round(p.salePrice * factor),
               }
             : p
         )
@@ -232,81 +382,321 @@ export function KioscoProvider({ children }) {
       return afectados.length
     }
 
-    await Promise.all(
+    const results = await Promise.all(
       afectados.map((p) =>
         supabase
           .from('productos_kiosco')
-          .update({ precio_venta: Math.round(p.precio_venta * factor) })
+          .update({ precio_venta: Math.round(p.salePrice * factor) })
           .eq('id', p.id)
       )
     )
+    const failed = results.find((result) => result.error)
+    if (failed?.error) throw failed.error
     await cargarDatosKiosco(kiosco.id)
     return afectados.length
   }
 
-  async function registrarVenta(items) {
+  async function registrarVenta(items, paymentMethod, customerId = null) {
+    if (!cajaActual) throw new Error('Abrí la caja antes de registrar una venta.')
+    if (paymentMethod === METODOS_PAGO.FIADO && !customerId) {
+      throw new Error('Elegí un cliente para registrar un fiado.')
+    }
+
     const total = items.reduce(
-      (acc, it) => acc + Number(it.precio_venta) * Number(it.cantidad),
+      (acc, item) => acc + Number(item.unitPrice) * Number(item.quantity),
       0
     )
     const gananciaVenta = items.reduce(
       (acc, it) =>
-        acc +
-        (Number(it.precio_venta) - Number(it.precio_costo)) *
-          Number(it.cantidad),
+        acc + (Number(it.unitPrice) - Number(it.costPrice)) * Number(it.quantity),
       0
     )
 
     if (!isSupabaseConfigured) {
+      for (const item of items) {
+        if (item.productId == null) continue
+        const producto = productos.find((product) => product.id === item.productId)
+        if (!producto || producto.stock < item.quantity) {
+          throw new Error(`No hay stock suficiente de ${item.name}.`)
+        }
+      }
+
       setProductos((prev) =>
         prev.map((p) => {
-          const vendido = items.find((it) => it.id === p.id)
+          const vendido = items.find((it) => it.productId === p.id)
           return vendido
-            ? { ...p, stock: Math.max(0, p.stock - vendido.cantidad) }
+            ? { ...p, stock: p.stock - vendido.quantity }
             : p
         })
       )
       setHoyStats((prev) => ({
         vendido: prev.vendido + total,
         ganancia: prev.ganancia + gananciaVenta,
+        efectivo:
+          prev.efectivo +
+          (paymentMethod === METODOS_PAGO.EFECTIVO ? total : 0),
+        digital: prev.digital + (paymentMethod === METODOS_PAGO.DIGITAL ? total : 0),
+        ventas: prev.ventas + 1,
       }))
-      return { total, ganancia: gananciaVenta }
+      if (paymentMethod === METODOS_PAGO.FIADO) {
+        setClientes((prev) =>
+          prev.map((customer) =>
+            customer.id === customerId
+              ? {
+                  ...customer,
+                  balance: customer.balance + total,
+                  transactions: [
+                    ...customer.transactions,
+                    {
+                      id: Date.now(),
+                      date: new Date().toISOString(),
+                      type: 'cargo',
+                      amount: total,
+                    },
+                  ],
+                }
+              : customer
+          )
+        )
+      }
+      if (paymentMethod === METODOS_PAGO.EFECTIVO) {
+        setCajaActual((prev) =>
+          prev
+            ? {
+                ...prev,
+                cashSales: prev.cashSales + total,
+                expectedCash: prev.expectedCash + total,
+              }
+            : prev
+        )
+      }
+      return { id: Date.now(), total, ganancia: gananciaVenta }
     }
 
-    const { data: venta, error: ev } = await supabase
-      .from('ventas')
-      .insert({ kiosco_id: kiosco.id, total })
-      .select('id')
-      .single()
-    if (ev) throw ev
+    const { data, error } = await supabase.rpc('registrar_venta_pos', {
+      p_kiosco_id: kiosco.id,
+      p_items: items.map((item) => ({
+        productId: item.productId,
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        costPrice: item.costPrice,
+      })),
+      p_medio_pago: paymentMethod,
+      p_cliente_id: customerId,
+      p_turno_caja_id: cajaActual.id,
+    })
+    if (error) throw error
+    const sale = data?.[0]
+    if (!sale) throw new Error('No se recibió la confirmación de la venta.')
 
-    const filasItems = items.map((it) => ({
-      venta_id: venta.id,
-      producto_kiosco_id: it.id,
-      cantidad: it.cantidad,
-      precio_venta_unitario: it.precio_venta,
-      precio_costo_unitario: it.precio_costo,
-    }))
-    const { error: ei } = await supabase.from('venta_items').insert(filasItems)
-    if (ei) throw ei
-
-    await Promise.all(
-      items.map((it) =>
-        supabase
-          .from('productos_kiosco')
-          .update({ stock: Math.max(0, it.stock - it.cantidad) })
-          .eq('id', it.id)
-      )
-    )
-
-    await cargarDatosKiosco(kiosco.id)
+    await Promise.all([
+      cargarDatosKiosco(kiosco.id),
+      cargarCajaActual(kiosco.id),
+      cargarClientes(kiosco.id),
+    ])
     notificarCambio()
-    return { total, ganancia: gananciaVenta }
+    return {
+      id: sale.venta_id,
+      total: Number(sale.total),
+      ganancia: Number(sale.ganancia),
+    }
+  }
+
+  async function abrirTurnoCaja(initialCash) {
+    const amount = Number(initialCash)
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error('El efectivo inicial debe ser cero o mayor.')
+    }
+    if (cajaActual) throw new Error('Ya hay un turno de caja abierto.')
+
+    if (!isSupabaseConfigured) {
+      const shift = {
+        id: `demo-turno-${Date.now()}`,
+        openedAt: new Date().toISOString(),
+        closedAt: null,
+        initialCash: amount,
+        cashSales: 0,
+        withdrawals: [],
+        expectedCash: amount,
+        actualCash: null,
+        status: 'open',
+      }
+      setCajaActual(shift)
+      return shift
+    }
+
+    const { data, error } = await supabase
+      .from('turnos_caja')
+      .insert({ kiosco_id: kiosco.id, efectivo_inicial: amount })
+      .select('id, abierto_en, efectivo_inicial')
+      .single()
+    if (error) throw error
+    return cargarCajaActual(kiosco.id).then(() => data)
+  }
+
+  async function registrarRetiro(monto, motivo) {
+    const amount = Number(monto)
+    const reason = motivo.trim()
+    if (!cajaActual) throw new Error('No hay un turno de caja abierto.')
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('El monto del retiro debe ser mayor a cero.')
+    }
+    if (!reason) throw new Error('Indicá el motivo del retiro.')
+    if (amount > cajaActual.expectedCash) {
+      throw new Error('El retiro no puede superar el efectivo esperado en caja.')
+    }
+
+    if (!isSupabaseConfigured) {
+      const withdrawal = {
+        id: `demo-retiro-${Date.now()}`,
+        amount,
+        reason,
+        timestamp: new Date().toISOString(),
+      }
+      setCajaActual((prev) => ({
+        ...prev,
+        withdrawals: [...prev.withdrawals, withdrawal],
+        expectedCash: prev.expectedCash - amount,
+      }))
+      return withdrawal
+    }
+
+    const { error } = await supabase.from('retiros_caja').insert({
+      turno_caja_id: cajaActual.id,
+      monto: amount,
+      motivo: reason,
+    })
+    if (error) throw error
+    await cargarCajaActual(kiosco.id)
+    notificarCambio()
+  }
+
+  async function cerrarTurnoCaja(actualCash) {
+    const amount = Number(actualCash)
+    if (!cajaActual) throw new Error('No hay un turno de caja abierto.')
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error('Ingresá el efectivo contado.')
+    }
+
+    if (!isSupabaseConfigured) {
+      const result = {
+        esperado: cajaActual.expectedCash,
+        real: amount,
+        diferencia: amount - cajaActual.expectedCash,
+      }
+      setCajaActual(null)
+      return result
+    }
+
+    const { data, error } = await supabase.rpc('cerrar_turno_caja', {
+      p_turno_caja_id: cajaActual.id,
+      p_efectivo_real: amount,
+    })
+    if (error) throw error
+    const result = data?.[0]
+    if (!result) throw new Error('No se recibió la confirmación del cierre.')
+    setCajaActual(null)
+    notificarCambio()
+    return {
+      esperado: Number(result.efectivo_esperado),
+      real: amount,
+      diferencia: Number(result.diferencia),
+    }
+  }
+
+  async function crearCliente(name, phone = '') {
+    const customerName = name.trim()
+    if (!customerName) throw new Error('Ingresá el nombre del cliente.')
+
+    if (!isSupabaseConfigured) {
+      const customer = {
+        id: Date.now(),
+        name: customerName,
+        phone: phone.trim(),
+        balance: 0,
+        transactions: [],
+      }
+      setClientes((prev) => [...prev, customer])
+      return customer
+    }
+
+    const { data, error } = await supabase
+      .from('clientes')
+      .insert({
+        kiosco_id: kiosco.id,
+        nombre: customerName,
+        telefono: phone.trim(),
+      })
+      .select('id, nombre, telefono')
+      .single()
+    if (error) throw error
+    const customer = mapClienteRow({ ...data, movimientos_cuenta: [] })
+    setClientes((prev) => [...prev, customer].sort((a, b) => a.name.localeCompare(b.name)))
+    notificarCambio()
+    return customer
+  }
+
+  async function registrarPagoCuenta(customerId, monto, paymentMethod) {
+    const amount = Number(monto)
+    const customer = clientes.find((item) => item.id === customerId)
+    if (!customer) throw new Error('No se encontró el cliente.')
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('El pago debe ser mayor a cero.')
+    }
+    if (amount > customer.balance) {
+      throw new Error('El pago supera el saldo pendiente.')
+    }
+    if (!cajaActual) throw new Error('Abrí la caja antes de registrar un pago.')
+
+    if (!isSupabaseConfigured) {
+      const transaction = {
+        id: Date.now(),
+        date: new Date().toISOString(),
+        type: 'pago',
+        amount,
+        paymentMethod,
+      }
+      setClientes((prev) =>
+        prev.map((item) =>
+          item.id === customerId
+            ? {
+                ...item,
+                balance: item.balance - amount,
+                transactions: [...item.transactions, transaction],
+              }
+            : item
+        )
+      )
+      if (paymentMethod === METODOS_PAGO.EFECTIVO) {
+        setCajaActual((prev) => ({
+          ...prev,
+          cashSales: prev.cashSales + amount,
+          expectedCash: prev.expectedCash + amount,
+        }))
+      }
+      return customer.balance - amount
+    }
+
+    const { data, error } = await supabase.rpc('registrar_pago_cuenta', {
+      p_cliente_id: customerId,
+      p_monto: amount,
+      p_medio_pago: paymentMethod,
+      p_turno_caja_id: cajaActual.id,
+    })
+    if (error) throw error
+    await Promise.all([cargarClientes(kiosco.id), cargarCajaActual(kiosco.id)])
+    notificarCambio()
+    return Number(data)
   }
 
   async function recargar() {
     if (kiosco?.id && isSupabaseConfigured) {
-      await cargarDatosKiosco(kiosco.id)
+      await Promise.all([
+        cargarDatosKiosco(kiosco.id),
+        cargarCajaActual(kiosco.id),
+        cargarClientes(kiosco.id),
+      ])
       notificarCambio()
     }
   }
@@ -325,12 +715,21 @@ export function KioscoProvider({ children }) {
         productos,
         setProductos,
         hoyStats,
+        cajaActual,
+        clientes,
         loading,
         demoMode: !isSupabaseConfigured,
         actualizarProducto,
         eliminarProducto,
         subirPreciosPorMarca,
         registrarVenta,
+        abrirTurnoCaja,
+        registrarRetiro,
+        cerrarTurnoCaja,
+        crearCliente,
+        registrarPagoCuenta,
+        cargarCajaActual,
+        cargarClientes,
         recargar,
         signOut,
       }}

@@ -2,38 +2,55 @@
 
 @theme {
   --color-tinta: var(--on-surface);
-  --color-sol: #ffc329;
+  --color-sol: #f59e0b;
   --color-papel: var(--background);
+  --color-borde: var(--outline);
+  --color-verde: #10b981;
+  --color-alerta: #ef4444;
   --font-sans: "Geist", system-ui, sans-serif;
   --font-display: "Sora", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --color-red-500: #ef4444;
+  --color-red-600: #ef4444;
+  --color-red-700: #ef4444;
+  --color-emerald-700: #10b981;
+  --color-emerald-800: #10b981;
 }
 
 :root {
+  color-scheme: dark;
+  --on-surface: #ffffff;
+  --background: #121316;
+  --surface-card: #1c1e24;
+  --outline: #2a2d35;
+  --primary: #f59e0b;
+  --hero-surface: #1c1e24;
+  --hero-foreground: #ffffff;
+  --chart-bar: #737782;
+  --chart-bar-muted: #3a3d45;
+}
+
+:root[data-theme='light'] {
   color-scheme: light;
   --on-surface: #191b23;
   --background: #ede7dc;
-  --surface-card: #f7f3eb;
+  --surface-card: #e4ddd0;
+  --outline: #b8af9e;
   --primary: #0060ac;
   --hero-surface: #2d3038;
   --hero-foreground: #eff0fb;
-  --chart-bar: #64748b;
-  --chart-bar-muted: #414751;
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --on-surface: #f3f4f6;
-  --background: #111827;
-  --surface-card: #1f2937;
-  --primary: #2563eb;
-  --hero-surface: #0b1220;
-  --hero-foreground: #eff0fb;
-  --chart-bar: #4b5b7a;
-  --chart-bar-muted: #263452;
+  --chart-bar: #ffc329;
+  --chart-bar-muted: #d6cebf;
 }
 
 .bg-white {
   background-color: var(--surface-card);
+  border-color: var(--outline);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+:root[data-theme='light'] .bg-white {
+  box-shadow: 0 2px 8px rgb(25 27 35 / 0.06);
 }
 
 .bg-tinta {
@@ -45,11 +62,44 @@
 }
 
 .bg-sol.text-tinta {
+  color: #121316;
+}
+
+.bg-tinta.text-white {
+  color: #121316;
+}
+
+:root[data-theme='light'] .bg-tinta.text-white {
+  color: #ffffff;
+}
+
+.bg-papel:where(input, select) {
+  background-color: #f7f3eb;
+}
+
+:root[data-theme='light'] .bg-sol.text-tinta {
   color: #402d00;
+}
+
+.bg-emerald-50,
+.bg-emerald-100 {
+  background-color: rgb(16 185 129 / 0.14);
+}
+
+.bg-red-100,
+.bg-red-200 {
+  background-color: rgb(239 68 68 / 0.14);
 }
 
 body {
   @apply bg-papel text-tinta font-sans antialiased;
+}
+
+button,
+a,
+input,
+select {
+  transition-duration: 120ms;
 }
 
 h1,

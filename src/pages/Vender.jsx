@@ -1,44 +1,68 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import {
+  Banknote,
+  Candy,
   Camera,
-  Minus,
-  Plus,
-  Trash2,
   CheckCircle2,
+  Croissant,
+  Minus,
+  Package,
+  Plus,
+  ScanBarcode,
+  ShoppingBasket,
   Smartphone,
+  Snowflake,
+  Trash2,
   Wifi,
 } from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
-import { supabase, isSupabaseConfigured } from '../lib/supabase'
+import { METODOS_PAGO, PRODUCTOS_RAPIDOS } from '../lib/models'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
+import { supabase, isSupabaseConfigured } from '../lib/supabase'
+
+const ICONOS_RAPIDOS = {
+  ShoppingBasket,
+  Candy,
+  Croissant,
+  Smartphone,
+  Package,
+  Snowflake,
+}
 
 function playBeep() {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext
-    if (!AudioCtx) return
-    const ctx = new AudioCtx()
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.value = 1100
-    gain.gain.value = 0.08
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start()
-    osc.stop(ctx.currentTime + 0.08)
-  } catch {
-    // Ignorar si el navegador bloquea audio sin gesto previo
-  }
+  const AudioContext = window.AudioContext || window.webkitAudioContext
+  if (!AudioContext) return
+  const context = new AudioContext()
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  oscillator.type = 'sine'
+  oscillator.frequency.value = 1100
+  gain.gain.value = 0.08
+  oscillator.connect(gain)
+  gain.connect(context.destination)
+  oscillator.start()
+  oscillator.stop(context.currentTime + 0.08)
 }
 
 export default function Vender() {
-  const { kiosco, productos, registrarVenta } = useKiosco()
+  const {
+    kiosco,
+    productos,
+    clientes,
+    cajaActual,
+    registrarVenta,
+  } = useKiosco()
   const [busqueda, setBusqueda] = useState('')
   const [carrito, setCarrito] = useState([])
   const [camara, setCamara] = useState(false)
   const [modoPistola, setModoPistola] = useState(false)
+  const [medioPago, setMedioPago] = useState(METODOS_PAGO.EFECTIVO)
+  const [clienteId, setClienteId] = useState('')
+  const [articuloRapido, setArticuloRapido] = useState(null)
+  const [montoRapido, setMontoRapido] = useState('')
   const [avisoScan, setAvisoScan] = useState('')
   const [error, setError] = useState('')
   const [cobrando, setCobrando] = useState(false)
@@ -47,44 +71,61 @@ export default function Vender() {
   const scannerChannelRef = useRef(null)
   const ultimoScanRef = useRef({ codigo: '', ts: 0 })
 
-  const agregarProducto = useCallback((prod) => {
+  const agregarAlCarrito = useCallback((item) => {
     setError('')
     setUltimaVenta(null)
     setCarrito((prev) => {
-      const existe = prev.find((it) => it.id === prod.id)
-      if (existe) {
-        return prev.map((it) =>
-          it.id === prod.id ? { ...it, cantidad: it.cantidad + 1 } : it
+      const current = prev.find((row) => row.productId === item.productId && row.name === item.name)
+      if (current) {
+        return prev.map((row) =>
+          row === current ? { ...row, quantity: row.quantity + item.quantity } : row
         )
       }
-      return [...prev, { ...prod, cantidad: 1 }]
+      return [...prev, item]
     })
     setBusqueda('')
   }, [])
 
+  const agregarProducto = useCallback(
+    (product) => {
+      if (product.stock <= 0) {
+        setError(`No queda stock de ${product.name}.`)
+        return
+      }
+      agregarAlCarrito({
+        productId: product.id,
+        name: product.name,
+        brand: product.brand,
+        quantity: 1,
+        unitPrice: product.salePrice,
+        costPrice: product.costPrice,
+        stock: product.stock,
+      })
+      setAvisoScan(`Agregado: ${product.name}`)
+    },
+    [agregarAlCarrito]
+  )
+
   const agregarPorCodigo = useCallback(
-    (cod, origen = 'local') => {
-      const limpio = cod.trim().toLowerCase()
+    (codigo, origen = 'local') => {
+      const limpio = codigo.trim().toLowerCase()
       if (!limpio) return
-      const prod = productos.find(
-        (p) => p.codigo_barras.toLowerCase() === limpio
+      const product = productos.find(
+        (item) => item.barcode.toLowerCase() === limpio
       )
-      if (!prod) {
-        setError(`No encontramos un producto con código ${cod}.`)
+      if (!product) {
+        setError(`No encontramos un producto con código ${codigo}.`)
         return
       }
       playBeep()
-      agregarProducto(prod)
+      agregarProducto(product)
       if (origen === 'remoto') {
-        setAvisoScan(`Recibido desde celular: ${prod.nombre}`)
-      } else {
-        setAvisoScan(`Agregado: ${prod.nombre}`)
+        setAvisoScan(`Recibido desde celular: ${product.name}`)
       }
     },
     [productos, agregarProducto]
   )
 
-  // Canal Realtime para modo pistola entre celular y notebook
   useEffect(() => {
     if (!isSupabaseConfigured || !kiosco?.id) return
 
@@ -105,8 +146,8 @@ export default function Vender() {
   }, [kiosco?.id, modoPistola, agregarPorCodigo])
 
   const procesarCodigoEscaneado = useCallback(
-    (cod) => {
-      const limpio = cod.trim()
+    (codigo) => {
+      const limpio = codigo.trim()
       if (!limpio) return
 
       const ahora = Date.now()
@@ -120,90 +161,116 @@ export default function Vender() {
 
       if (modoPistola) {
         if (!isSupabaseConfigured || !scannerChannelRef.current) {
-          setError('Conectá Supabase (.env) para enviar escaneos a otra pantalla.')
+          setError('Conectá Supabase para enviar escaneos a otra pantalla.')
           return
         }
-        playBeep()
         scannerChannelRef.current.send({
           type: 'broadcast',
           event: 'scan',
           payload: { codigo: limpio },
         })
-        const prod = productos.find(
-          (p) => p.codigo_barras.toLowerCase() === limpio.toLowerCase()
+        const product = productos.find(
+          (item) => item.barcode.toLowerCase() === limpio.toLowerCase()
         )
         setAvisoScan(
-          `Enviado a la otra pantalla: ${prod ? prod.nombre : limpio}`
+          `Enviado a la otra pantalla: ${product ? product.name : limpio}`
         )
         setError('')
         return
       }
 
-      agregarPorCodigo(limpio, 'local')
+      agregarPorCodigo(limpio)
     },
     [modoPistola, productos, agregarPorCodigo]
   )
 
   useEffect(() => {
     if (!camara) return
-    const lector = new Html5Qrcode('lector-venta')
-    lector
+    const scanner = new Html5Qrcode('lector-venta')
+    scanner
       .start(
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 260, height: 140 } },
-        (texto) => {
-          procesarCodigoEscaneado(texto)
-        }
+        procesarCodigoEscaneado
       )
       .catch(() => {
         setError('No se pudo abrir la cámara. Revisá los permisos.')
         setCamara(false)
       })
     return () => {
-      lector
+      scanner
         .stop()
-        .then(() => lector.clear())
+        .then(() => scanner.clear())
         .catch(() => {})
     }
   }, [camara, procesarCodigoEscaneado])
 
-  function cambiarCantidad(id, delta) {
-    setCarrito((prev) =>
-      prev
-        .map((it) =>
-          it.id === id ? { ...it, cantidad: it.cantidad + delta } : it
-        )
-        .filter((it) => it.cantidad > 0)
-    )
-  }
-
   const sugerencias = useMemo(() => {
-    const q = busqueda.trim().toLowerCase()
-    if (!q) return []
+    const termino = busqueda.trim().toLowerCase()
+    if (!termino) return []
     return productos
       .filter(
-        (p) =>
-          p.nombre.toLowerCase().includes(q) ||
-          p.marca.toLowerCase().includes(q) ||
-          p.codigo_barras.toLowerCase().includes(q)
+        (product) =>
+          product.name.toLowerCase().includes(termino) ||
+          product.brand.toLowerCase().includes(termino) ||
+          product.barcode.toLowerCase().includes(termino)
       )
       .slice(0, 5)
   }, [busqueda, productos])
 
   const total = carrito.reduce(
-    (acc, it) => acc + Number(it.precio_venta) * it.cantidad,
+    (sum, item) => sum + item.unitPrice * item.quantity,
     0
   )
 
-  async function cobrar() {
-    if (!carrito.length) return
+  function cambiarCantidad(index, delta) {
+    setCarrito((prev) =>
+      prev
+        .map((item, itemIndex) =>
+          itemIndex === index
+            ? { ...item, quantity: item.quantity + delta }
+            : item
+        )
+        .filter((item) => item.quantity > 0)
+    )
+  }
+
+  function agregarArticuloRapido(event) {
+    event.preventDefault()
+    const amount = Number(montoRapido)
+    if (!Number.isFinite(amount) || amount <= 0 || !articuloRapido) return
+    agregarAlCarrito({
+      productId: null,
+      name: articuloRapido.name,
+      quantity: 1,
+      unitPrice: amount,
+      costPrice: 0,
+    })
+    setArticuloRapido(null)
+    setMontoRapido('')
+  }
+
+  async function cobrar(event) {
+    event.preventDefault()
+    if (!carrito.length || !cajaActual) return
+    if (medioPago === METODOS_PAGO.FIADO && !clienteId) {
+      setError('Elegí un cliente para registrar la venta fiada.')
+      return
+    }
+
     setCobrando(true)
     setError('')
     try {
-      const res = await registrarVenta(carrito)
-      setUltimaVenta(res)
+      const sale = await registrarVenta(
+        carrito,
+        medioPago,
+        medioPago === METODOS_PAGO.FIADO ? Number(clienteId) : null
+      )
+      setUltimaVenta(sale)
       setCarrito([])
       setAvisoScan('')
+      setClienteId('')
+      setMedioPago(METODOS_PAGO.EFECTIVO)
     } catch (err) {
       setError(err.message || 'No se pudo registrar la venta.')
     } finally {
@@ -212,154 +279,185 @@ export default function Vender() {
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 pt-5 pb-28">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-extrabold tracking-tight text-tinta">
-          Vender
-        </h1>
-        <button
-          type="button"
-          onClick={() => setCamara((c) => !c)}
-          className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-transform active:scale-95 ${
-            camara ? 'bg-red-600 text-white' : 'bg-tinta text-sol'
+    <main className="mx-auto max-w-md px-4 pt-5 pb-72">
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-sol">
+            Punto de venta
+          </p>
+          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-tinta">
+            Vender
+          </h1>
+        </div>
+        <Link
+          to="/caja"
+          className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-bold ${
+            cajaActual
+              ? 'border-verde/30 bg-verde/10 text-verde'
+              : 'border-alerta/30 bg-alerta/10 text-alerta'
           }`}
         >
-          <Camera className="h-4 w-4" />
-          {camara ? 'Cerrar cámara' : 'Escanear'}
-        </button>
-      </div>
+          <span
+            className={`h-2 w-2 rounded-full ${
+              cajaActual ? 'bg-verde' : 'bg-alerta'
+            }`}
+          />
+          {cajaActual ? 'Caja abierta' : 'Abrir caja'}
+        </Link>
+      </header>
 
-      {/* Selector de modo: cobrar acá o usar celular como pistola */}
-      <div className="mt-3 grid grid-cols-2 rounded-2xl bg-tinta/8 p-1">
+      <div className="mt-4 grid grid-cols-2 rounded-xl border border-borde bg-white p-1">
         <button
           type="button"
-          onClick={() => {
-            setModoPistola(false)
-            setAvisoScan('')
-          }}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs transition-colors ${
-            !modoPistola
-              ? 'bg-tinta font-bold text-white shadow-xs'
-              : 'font-semibold text-tinta/70'
+          onClick={() => setModoPistola(false)}
+          className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-bold ${
+            !modoPistola ? 'bg-sol text-[#121316]' : 'text-tinta/60'
           }`}
         >
-          <Smartphone className="h-3.5 w-3.5" />
+          <Smartphone className="h-4 w-4" />
           Cobrar acá
         </button>
         <button
           type="button"
-          onClick={() => {
-            setModoPistola(true)
-            setAvisoScan('')
-          }}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs transition-colors ${
-            modoPistola
-              ? 'bg-tinta font-bold text-sol shadow-xs'
-              : 'font-semibold text-tinta/70'
+          onClick={() => setModoPistola(true)}
+          className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-bold ${
+            modoPistola ? 'bg-sol text-[#121316]' : 'text-tinta/60'
           }`}
         >
-          <Wifi className="h-3.5 w-3.5" />
+          <Wifi className="h-4 w-4" />
           Usar como pistola
         </button>
       </div>
 
       {modoPistola && (
-        <div className="mt-3 rounded-2xl border border-sol bg-sol/15 px-4 py-3 text-xs text-tinta">
-          <p className="font-bold">Modo pistola activo</p>
-          <p className="mt-0.5 text-tinta/75">
-            Todo lo que escanees acá se manda directo al carrito de tu notebook
-            (abierta en <b>Vender</b> con la misma cuenta).
-          </p>
-        </div>
+        <section className="mt-3 rounded-xl border border-sol/30 bg-sol/10 p-3 text-xs text-tinta/75">
+          Escaneá un código desde este dispositivo para enviarlo a otra pantalla
+          de venta de tu kiosco.
+        </section>
       )}
 
-      {camara && (
-        <div className="mt-3 overflow-hidden rounded-2xl bg-black">
-          <div id="lector-venta" />
-          <p className="bg-tinta px-3 py-1.5 text-center text-[11px] font-medium text-white/80">
-            Escaneo continuo activo · apuntá al código
-          </p>
-        </div>
-      )}
-
-      {avisoScan && (
-        <p className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800">
-          {avisoScan}
-        </p>
-      )}
-
-      {/* Buscador / pistola USB */}
       {!modoPistola && (
-        <div className="relative mt-4">
-          <input
-            ref={inputRef}
-            autoFocus
-            type="search"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                if (sugerencias.length === 1) {
-                  agregarProducto(sugerencias[0])
-                  inputRef.current?.focus()
-                } else {
-                  procesarCodigoEscaneado(busqueda)
-                  setBusqueda('')
-                }
-              }
-            }}
-            placeholder="Buscar producto o escanear código"
-            className="w-full rounded-2xl border border-tinta/10 bg-white px-4 py-3 text-sm text-tinta shadow-xs placeholder:text-tinta/40"
-          />
-
+        <section className="relative mt-4">
+          <div className="flex gap-2">
+            <label className="relative min-w-0 flex-1">
+              <ScanBarcode className="absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-tinta/45" />
+              <input
+                ref={inputRef}
+                autoFocus
+                type="search"
+                value={busqueda}
+                onChange={(event) => setBusqueda(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return
+                  event.preventDefault()
+                  if (sugerencias.length === 1) {
+                    agregarProducto(sugerencias[0])
+                  } else {
+                    procesarCodigoEscaneado(busqueda)
+                    setBusqueda('')
+                  }
+                }}
+                placeholder="Buscar o escanear código"
+                className="w-full rounded-xl border border-borde bg-white py-3.5 pr-3 pl-11 font-mono text-sm text-tinta placeholder:text-tinta/40"
+              />
+            </label>
+            <button
+              type="button"
+              aria-label={camara ? 'Cerrar cámara' : 'Escanear con cámara'}
+              onClick={() => setCamara((current) => !current)}
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+                camara
+                  ? 'bg-alerta text-white'
+                  : 'border border-borde bg-white text-sol'
+              }`}
+            >
+              <Camera className="h-5 w-5" />
+            </button>
+          </div>
           {sugerencias.length > 0 && (
-            <ul className="absolute inset-x-0 top-full z-20 mt-1.5 divide-y divide-tinta/10 overflow-hidden rounded-2xl border border-tinta/10 bg-white shadow-lg">
-              {sugerencias.map((p) => (
-                <li key={p.id}>
+            <ul className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-borde bg-white shadow-xl">
+              {sugerencias.map((product) => (
+                <li key={product.id}>
                   <button
                     type="button"
-                    onClick={() => {
-                      agregarProducto(p)
-                      inputRef.current?.focus()
-                    }}
-                    className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-papel"
+                    onClick={() => agregarProducto(product)}
+                    className="flex w-full items-center justify-between gap-3 border-b border-borde px-4 py-3 text-left last:border-0"
                   >
-                    <div>
-                      <p className="text-sm font-bold text-tinta">{p.nombre}</p>
-                      <p className="text-xs text-tinta/55">
-                        {p.marca} · Stock {p.stock}
-                      </p>
-                    </div>
-                    <span className="text-sm font-extrabold text-tinta tabular-nums">
-                      {formatPesos(p.precio_venta)}
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold">
+                        {product.name}
+                      </span>
+                      <span className="block text-xs text-tinta/50">
+                        {product.brand} · Stock {product.stock}
+                      </span>
                     </span>
+                    <b className="shrink-0 text-sm tabular-nums">
+                      {formatPesos(product.salePrice)}
+                    </b>
                   </button>
                 </li>
               ))}
             </ul>
           )}
+        </section>
+      )}
+
+      {camara && !modoPistola && (
+        <div className="mt-3 overflow-hidden rounded-xl bg-black">
+          <div id="lector-venta" />
+          <p className="bg-white px-3 py-2 text-center text-xs text-tinta/65">
+            Apuntá al código de barras
+          </p>
         </div>
       )}
 
+      {avisoScan && (
+        <p className="mt-3 rounded-xl bg-verde/10 px-3.5 py-2.5 text-xs font-bold text-verde">
+          {avisoScan}
+        </p>
+      )}
+
       {error && (
-        <p role="alert" className="mt-3 text-xs font-semibold text-red-600">
+        <p role="alert" className="mt-3 rounded-xl bg-alerta/10 px-3.5 py-2.5 text-xs font-bold text-alerta">
           {error}
         </p>
       )}
 
-      {/* Confirmación de venta */}
-      {!modoPistola && ultimaVenta && (
-        <section className="mt-4 rounded-3xl bg-tinta p-5 text-white shadow-sm">
-          <div className="flex items-center gap-2.5 text-sol">
-            <CheckCircle2 className="h-6 w-6" />
-            <p className="text-base font-extrabold">Venta registrada</p>
+      {!modoPistola && !ultimaVenta && (
+        <section className="mt-5">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-tinta/50">
+            Acceso rápido
+          </h2>
+          <div className="mt-2.5 grid grid-cols-3 gap-2">
+            {PRODUCTOS_RAPIDOS.map((quickItem) => {
+              const Icon = ICONOS_RAPIDOS[quickItem.icon]
+              return (
+                <button
+                  key={quickItem.name}
+                  type="button"
+                  onClick={() => setArticuloRapido(quickItem)}
+                  className="flex min-h-[86px] flex-col items-center justify-center gap-2 rounded-xl border border-borde bg-white p-2 text-center transition-colors hover:border-sol/50"
+                >
+                  <Icon className="h-5 w-5 text-sol" />
+                  <span className="text-[11px] font-bold leading-tight">
+                    {quickItem.label}
+                  </span>
+                </button>
+              )
+            })}
           </div>
-          <p className="mt-2 text-3xl font-extrabold tabular-nums">
+        </section>
+      )}
+
+      {!modoPistola && ultimaVenta && (
+        <section className="mt-5 rounded-2xl border border-verde/30 bg-verde/10 p-5 text-center">
+          <CheckCircle2 className="mx-auto h-8 w-8 text-verde" />
+          <p className="mt-2 text-base font-extrabold">Venta registrada</p>
+          <p className="mt-1 text-3xl font-extrabold tabular-nums">
             {formatPesos(ultimaVenta.total)}
           </p>
-          <p className="mt-0.5 text-xs text-white/70">
-            Ganancia estimada: {formatPesos(ultimaVenta.ganancia)}
+          <p className="mt-1 text-sm font-semibold text-verde">
+            Ganancia {formatPesos(ultimaVenta.ganancia)}
           </p>
           <button
             type="button"
@@ -367,107 +465,205 @@ export default function Vender() {
               setUltimaVenta(null)
               inputRef.current?.focus()
             }}
-            className="mt-4 w-full rounded-xl bg-sol py-3 text-sm font-bold text-tinta"
+            className="mt-4 w-full rounded-xl bg-sol py-3 font-extrabold text-[#121316]"
           >
             Nueva venta
           </button>
         </section>
       )}
 
-      {/* Carrito */}
-      {!modoPistola &&
-        (carrito.length > 0 ? (
-          <section className="mt-4 space-y-2.5">
-            {carrito.map((it) => (
-              <div
-                key={it.id}
-                className="flex items-center gap-3 rounded-2xl bg-white p-3.5 shadow-xs"
-              >
-                <AvatarProducto nombre={it.nombre} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-tinta">
-                    {it.nombre}
-                  </p>
-                  <p className="text-xs text-tinta/60 tabular-nums">
-                    {formatPesos(it.precio_venta)} c/u
-                  </p>
-                </div>
+      {!modoPistola && !ultimaVenta && (
+        <section className="mt-5">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-sm font-extrabold">Carrito</h2>
+            <span className="text-xs font-semibold text-tinta/50">
+              {carrito.reduce((sum, item) => sum + item.quantity, 0)} artículos
+            </span>
+          </div>
+          {carrito.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-borde px-4 py-7 text-center">
+              <ScanBarcode className="mx-auto h-7 w-7 text-tinta/30" />
+              <p className="mt-2 text-sm font-semibold text-tinta/50">
+                Escaneá un producto o elegí un acceso rápido.
+              </p>
+            </div>
+          ) : (
+            <ul className="max-h-[34vh] space-y-2 overflow-y-auto">
+              {carrito.map((item, index) => (
+                <li
+                  key={`${item.productId ?? 'rapido'}-${item.name}-${index}`}
+                  className="flex items-center gap-2.5 rounded-xl border border-borde bg-white p-3"
+                >
+                  {item.productId == null ? (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sol/15 text-sol">
+                      <Banknote className="h-5 w-5" />
+                    </span>
+                  ) : (
+                    <AvatarProducto nombre={item.name} />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold">{item.name}</p>
+                    <p className="text-xs text-tinta/50 tabular-nums">
+                      {formatPesos(item.unitPrice)} c/u
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Quitar uno de ${item.name}`}
+                      onClick={() => cambiarCantidad(index, -1)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-papel text-tinta/70"
+                    >
+                      {item.quantity === 1 ? (
+                        <Trash2 className="h-4 w-4 text-alerta" />
+                      ) : (
+                        <Minus className="h-4 w-4" />
+                      )}
+                    </button>
+                    <span className="w-5 text-center text-sm font-bold tabular-nums">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Sumar uno de ${item.name}`}
+                      disabled={
+                        item.productId != null &&
+                        item.quantity >= item.stock
+                      }
+                      onClick={() => cambiarCantidad(index, 1)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-sol text-[#121316] disabled:opacity-40"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <b className="w-16 shrink-0 text-right text-sm tabular-nums">
+                    {formatPesos(item.unitPrice * item.quantity)}
+                  </b>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-label="Restar"
-                    onClick={() => cambiarCantidad(it.id, -1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-papel text-tinta"
-                  >
-                    {it.cantidad === 1 ? (
-                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                    ) : (
-                      <Minus className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                  <span className="w-6 text-center text-sm font-extrabold tabular-nums">
-                    {it.cantidad}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Sumar"
-                    onClick={() => cambiarCantidad(it.id, 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-tinta text-white"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            <div className="mt-4 rounded-2xl bg-white p-4 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-tinta/70">
-                  Total
-                </span>
-                <span className="text-2xl font-extrabold text-tinta tabular-nums">
-                  {formatPesos(total)}
-                </span>
-              </div>
+      {articuloRapido && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setArticuloRapido(null)
+          }}
+        >
+          <form
+            onSubmit={agregarArticuloRapido}
+            className="w-full max-w-sm rounded-2xl border border-borde bg-white p-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-rapido-title"
+          >
+            <h2 id="modal-rapido-title" className="text-lg font-extrabold">
+              {articuloRapido.label}
+            </h2>
+            <label className="mt-4 block text-sm font-semibold text-tinta/70">
+              Precio de venta
+              <input
+                autoFocus
+                required
+                min="0.01"
+                step="0.01"
+                type="number"
+                inputMode="decimal"
+                value={montoRapido}
+                onChange={(event) => setMontoRapido(event.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-borde bg-papel px-4 py-3 text-2xl font-extrabold text-tinta"
+              />
+            </label>
+            <div className="mt-4 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={cobrando}
-                onClick={cobrar}
-                className="mt-3 w-full rounded-2xl bg-sol py-4 text-base font-extrabold text-tinta transition-transform active:scale-[0.98] disabled:opacity-60"
+                onClick={() => setArticuloRapido(null)}
+                className="rounded-xl border border-borde py-3 text-sm font-bold"
               >
-                {cobrando
-                  ? 'Registrando...'
-                  : `Finalizar venta · ${formatPesos(total)}`}
+                Cancelar
+              </button>
+              <button className="rounded-xl bg-sol py-3 text-sm font-extrabold text-[#121316]">
+                Agregar
               </button>
             </div>
-          </section>
-        ) : (
-          !ultimaVenta && (
-            <section className="mt-5">
-              <p className="text-xs font-bold uppercase tracking-wider text-tinta/45">
-                Acceso rápido
-              </p>
-              <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-                {productos.slice(0, 4).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => agregarProducto(p)}
-                    className="rounded-2xl bg-white p-3.5 text-left shadow-xs transition-transform active:scale-[0.98]"
-                  >
-                    <p className="truncate text-sm font-bold text-tinta">
-                      {p.nombre}
-                    </p>
-                    <p className="mt-1 text-sm font-extrabold text-tinta/75 tabular-nums">
-                      {formatPesos(p.precio_venta)}
-                    </p>
-                  </button>
+          </form>
+        </div>
+      )}
+
+      {!modoPistola && !ultimaVenta && (
+        <form
+          onSubmit={cobrar}
+          className="fixed inset-x-0 z-30 mx-auto w-full max-w-md px-3"
+          style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}
+        >
+          <div className="rounded-2xl border border-borde bg-white p-3 shadow-2xl">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-xs font-semibold text-tinta/55">
+                Total a cobrar
+              </span>
+              <b className="text-lg font-extrabold tabular-nums">
+                {formatPesos(total)}
+              </b>
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-papel p-1">
+              {[
+                { value: METODOS_PAGO.EFECTIVO, label: 'Efectivo' },
+                { value: METODOS_PAGO.DIGITAL, label: 'QR / Transf.' },
+                { value: METODOS_PAGO.FIADO, label: 'Fiado' },
+              ].map((method) => (
+                <button
+                  key={method.value}
+                  type="button"
+                  aria-pressed={medioPago === method.value}
+                  onClick={() => setMedioPago(method.value)}
+                  className={`rounded-lg py-2 text-[11px] font-bold ${
+                    medioPago === method.value
+                      ? 'bg-sol text-[#121316]'
+                      : 'text-tinta/55'
+                  }`}
+                >
+                  {method.label}
+                </button>
+              ))}
+            </div>
+            {medioPago === METODOS_PAGO.FIADO && (
+              <select
+                required
+                value={clienteId}
+                onChange={(event) => setClienteId(event.target.value)}
+                className="mt-2 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm text-tinta"
+              >
+                <option value="">Elegí un cliente</option>
+                {clientes.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.name} · saldo {formatPesos(customer.balance)}
+                  </option>
                 ))}
-              </div>
-            </section>
-          )
-        ))}
+              </select>
+            )}
+            {!cajaActual ? (
+              <Link
+                to="/caja"
+                className="mt-2 flex w-full items-center justify-center rounded-xl bg-alerta py-3 text-sm font-extrabold text-white"
+              >
+                Abrir caja para vender
+              </Link>
+            ) : (
+              <button
+                type="submit"
+                disabled={!carrito.length || cobrando}
+                className="mt-2 w-full rounded-xl bg-sol py-3.5 text-base font-extrabold text-[#121316] disabled:opacity-45"
+              >
+                {cobrando ? 'Registrando...' : `Cobrar ${formatPesos(total)}`}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
     </main>
   )
 }

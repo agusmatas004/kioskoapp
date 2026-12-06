@@ -1,8 +1,15 @@
 import { useMemo, useState } from 'react'
-import { Camera, Pencil, Trash2 } from 'lucide-react'
+import { Camera, Check, ChevronDown, Pencil, Search, Trash2 } from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
+
+const FILTROS = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'bajo', label: 'Stock bajo' },
+  { id: 'vencimientos', label: 'Vencimientos' },
+  { id: 'marca', label: 'Subir por marca' },
+]
 
 export default function Inventario() {
   const {
@@ -12,380 +19,378 @@ export default function Inventario() {
     subirPreciosPorMarca,
   } = useKiosco()
   const [busqueda, setBusqueda] = useState('')
-  const [filtro, setFiltro] = useState('todos') // todos | bajo | marca
-  const [editandoId, setEditandoId] = useState(() => productos[0]?.id ?? null)
-  const [editForm, setEditForm] = useState(() => {
-    const primero = productos[0]
-    return primero
-      ? {
-          precio_costo: String(primero.precio_costo),
-          precio_venta: String(primero.precio_venta),
-          stock: String(primero.stock),
-        }
-      : { precio_costo: '', precio_venta: '', stock: '' }
-  })
-  const [guardando, setGuardando] = useState(false)
-  const [eliminandoId, setEliminandoId] = useState(null)
-  const [errorEliminar, setErrorEliminar] = useState('')
-
-  // Estado para "Subir por marca"
-  const marcas = useMemo(
-    () => [...new Set(productos.map((p) => p.marca).filter(Boolean))].sort(),
-    [productos]
-  )
+  const [filtro, setFiltro] = useState('todos')
+  const [editandoId, setEditandoId] = useState(null)
+  const [editForm, setEditForm] = useState(null)
   const [marcaSel, setMarcaSel] = useState('')
   const [porcentaje, setPorcentaje] = useState('10')
-  const [mensajeMarca, setMensajeMarca] = useState('')
+  const [mensaje, setMensaje] = useState('')
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [fechaActual] = useState(() => new Date())
+
+  const marcas = useMemo(
+    () => [...new Set(productos.map((product) => product.brand).filter(Boolean))].sort(),
+    [productos]
+  )
 
   const listaFiltrada = useMemo(() => {
-    const q = busqueda.trim().toLowerCase()
-    return productos.filter((p) => {
-      if (filtro === 'bajo' && p.stock > p.stock_minimo) return false
-      if (!q) return true
+    const termino = busqueda.trim().toLowerCase()
+    const hoy = new Date(fechaActual)
+    hoy.setHours(0, 0, 0, 0)
+    const limite = new Date(hoy)
+    limite.setDate(limite.getDate() + 30)
+
+    return productos.filter((product) => {
+      if (filtro === 'bajo' && product.stock > product.minStock) return false
+      if (filtro === 'vencimientos') {
+        if (!product.expirationDate) return false
+        if (new Date(`${product.expirationDate}T00:00:00`) > limite) return false
+      }
+      if (!termino) return true
       return (
-        p.nombre.toLowerCase().includes(q) ||
-        p.marca.toLowerCase().includes(q) ||
-        p.codigo_barras.toLowerCase().includes(q)
+        product.name.toLowerCase().includes(termino) ||
+        product.brand.toLowerCase().includes(termino) ||
+        product.category.toLowerCase().includes(termino) ||
+        product.barcode.toLowerCase().includes(termino)
       )
     })
-  }, [productos, busqueda, filtro])
+  }, [productos, busqueda, filtro, fechaActual])
 
-  function abrirEdicion(p) {
-    setEditandoId(p.id)
+  function abrirEdicion(product) {
+    setError('')
+    setEditandoId(product.id)
     setEditForm({
-      precio_costo: String(p.precio_costo),
-      precio_venta: String(p.precio_venta),
-      stock: String(p.stock),
+      costPrice: String(product.costPrice),
+      salePrice: String(product.salePrice),
+      stock: String(product.stock),
+      minStock: String(product.minStock),
+      expirationDate: product.expirationDate ?? '',
     })
   }
 
-  async function guardarEdicion(e, id) {
-    e.preventDefault()
+  async function guardarEdicion(event, product) {
+    event.preventDefault()
+    setError('')
     setGuardando(true)
     try {
-      await actualizarProducto(id, {
-        precio_costo: Number(editForm.precio_costo || 0),
-        precio_venta: Number(editForm.precio_venta || 0),
+      await actualizarProducto(product.id, {
+        costPrice: Number(editForm.costPrice || 0),
+        salePrice: Number(editForm.salePrice || 0),
         stock: Number(editForm.stock || 0),
+        minStock: Number(editForm.minStock || 0),
+        expirationDate: editForm.expirationDate || null,
       })
       setEditandoId(null)
+      setEditForm(null)
+    } catch (err) {
+      setError(err.message || 'No se pudieron guardar los cambios.')
     } finally {
       setGuardando(false)
     }
   }
 
-  async function borrarProducto(producto) {
-    if (
-      !window.confirm(
-        `¿Querés borrar "${producto.nombre}" del inventario?`
-      )
-    ) {
+  async function borrarProducto(product) {
+    if (!window.confirm(`¿Querés borrar "${product.name}" del inventario?`)) {
       return
     }
-
-    setErrorEliminar('')
-    setEliminandoId(producto.id)
+    setError('')
+    setGuardando(true)
     try {
-      await eliminarProducto(producto.id)
-      if (editandoId === producto.id) setEditandoId(null)
-    } catch (error) {
-      setErrorEliminar(
-        error.code === '23503'
-          ? 'No se puede borrar este producto porque figura en ventas anteriores. Se conservó para mantener el historial.'
-          : error.message || 'No se pudo borrar el producto.'
+      await eliminarProducto(product.id)
+    } catch (err) {
+      setError(
+        err.code === '23503'
+          ? 'Este producto figura en ventas anteriores y no se puede borrar sin perder el historial.'
+          : err.message || 'No se pudo borrar el producto.'
       )
     } finally {
-      setEliminandoId(null)
+      setGuardando(false)
     }
   }
 
-  async function aplicarAumentoMarca(e) {
-    e.preventDefault()
+  async function aplicarAumentoMarca(event) {
+    event.preventDefault()
     const marca = marcaSel || marcas[0]
     if (!marca || !porcentaje) return
-    const cant = await subirPreciosPorMarca(marca, Number(porcentaje))
-    setMensajeMarca(
-      `Se actualizaron ${cant} producto${cant === 1 ? '' : 's'} de ${marca} (+${porcentaje}%).`
-    )
-    setTimeout(() => setMensajeMarca(''), 3500)
+    setError('')
+    setMensaje('')
+    setGuardando(true)
+    try {
+      const count = await subirPreciosPorMarca(marca, Number(porcentaje))
+      setMensaje(
+        `Se actualizaron ${count} producto${count === 1 ? '' : 's'} de ${marca} (+${porcentaje}%).`
+      )
+    } catch (err) {
+      setError(err.message || 'No se pudieron actualizar los precios.')
+    } finally {
+      setGuardando(false)
+    }
   }
 
-  function handleKeyDownBusqueda(e) {
-    if (e.key !== 'Enter') return
-    const exacto = productos.find(
-      (p) => p.codigo_barras.toLowerCase() === busqueda.trim().toLowerCase()
+  function buscarCodigo(event) {
+    if (event.key !== 'Enter') return
+    const match = productos.find(
+      (product) => product.barcode.toLowerCase() === busqueda.trim().toLowerCase()
     )
-    if (exacto) abrirEdicion(exacto)
+    if (match) abrirEdicion(match)
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 pt-5 pb-28">
-      <h1 className="text-3xl font-extrabold tracking-tight text-tinta">
-        Inventario
-      </h1>
+    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
+      <header className="flex items-end justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-sol">
+            Productos y stock
+          </p>
+          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-tinta">
+            Inventario
+          </h1>
+        </div>
+        <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-tinta/60">
+          {productos.length} productos
+        </span>
+      </header>
 
-      {/* Buscador o escáner */}
-      <div className="mt-4">
+      <label className="relative block">
+        <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-tinta/40" />
         <input
           type="search"
           value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          onKeyDown={handleKeyDownBusqueda}
-          placeholder="Buscar o escanear un código"
-          className="w-full rounded-2xl border border-tinta/10 bg-white px-4 py-3 text-sm text-tinta shadow-xs placeholder:text-tinta/40"
+          onChange={(event) => setBusqueda(event.target.value)}
+          onKeyDown={buscarCodigo}
+          placeholder="Buscar o escanear código"
+          className="w-full rounded-xl border border-borde bg-white py-3 pl-10 pr-4 font-mono text-sm text-tinta placeholder:text-tinta/40"
         />
-      </div>
+      </label>
 
-      {/* Filtros */}
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => setFiltro('todos')}
-          className={`shrink-0 rounded-xl px-4 py-2 text-xs transition-colors ${
-            filtro === 'todos'
-              ? 'bg-tinta font-bold text-white'
-              : 'border border-tinta/10 bg-white font-medium text-tinta/80'
-          }`}
-        >
-          Todos
-        </button>
-        <button
-          type="button"
-          onClick={() => setFiltro('bajo')}
-          className={`shrink-0 rounded-xl px-4 py-2 text-xs transition-colors ${
-            filtro === 'bajo'
-              ? 'bg-tinta font-bold text-white'
-              : 'border border-tinta/10 bg-white font-medium text-tinta/80'
-          }`}
-        >
-          Stock bajo
-        </button>
-        <button
-          type="button"
-          onClick={() => setFiltro('marca')}
-          className={`shrink-0 rounded-xl px-4 py-2 text-xs transition-colors ${
-            filtro === 'marca'
-              ? 'bg-tinta font-bold text-white'
-              : 'border border-tinta/10 bg-white font-medium text-tinta/80'
-          }`}
-        >
-          Subir por marca
-        </button>
-      </div>
-
-      {/* Panel subir precios por marca */}
-      {filtro === 'marca' && (
-        <form
-          onSubmit={aplicarAumentoMarca}
-          className="mt-4 rounded-2xl border-2 border-sol bg-white p-4 shadow-sm"
-        >
-          <p className="text-sm font-bold text-tinta">
-            Subir precios por marca
-          </p>
-          <p className="mt-0.5 text-xs text-tinta/60">
-            Actualizá el precio de venta de toda una marca en un paso.
-          </p>
-
-          <div className="mt-3 grid grid-cols-3 gap-2.5">
-            <label className="col-span-2 block text-xs font-medium text-tinta/70">
-              Marca
-              <select
-                value={marcaSel || marcas[0] || ''}
-                onChange={(e) => setMarcaSel(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-tinta/15 bg-papel px-3 py-2.5 text-sm font-semibold text-tinta"
-              >
-                {marcas.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block text-xs font-medium text-tinta/70">
-              Aumento %
-              <input
-                type="number"
-                inputMode="decimal"
-                min="1"
-                max="300"
-                value={porcentaje}
-                onChange={(e) => setPorcentaje(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-tinta/15 bg-white px-3 py-2.5 text-sm font-bold text-tinta"
-              />
-            </label>
-          </div>
-
-          {mensajeMarca && (
-            <p className="mt-2.5 text-xs font-semibold text-emerald-700">
-              {mensajeMarca}
-            </p>
-          )}
-
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
+        {FILTROS.map((tab) => (
           <button
-            type="submit"
-            className="mt-3 w-full rounded-xl bg-sol py-3 text-sm font-bold text-tinta transition-transform active:scale-[0.98]"
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={filtro === tab.id}
+            onClick={() => setFiltro(tab.id)}
+            className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+              filtro === tab.id
+                ? 'border-sol bg-sol text-[#121316]'
+                : 'border-borde bg-white text-tinta/65'
+            }`}
           >
-            Aplicar aumento
+            {tab.label}
           </button>
-        </form>
+        ))}
+      </div>
+
+      {filtro === 'marca' && (
+        <details className="rounded-2xl border border-borde bg-white p-4" open>
+          <summary className="flex cursor-pointer list-none items-center justify-between font-bold">
+            Aumento masivo por marca
+            <ChevronDown className="h-4 w-4 text-sol" />
+          </summary>
+          <form onSubmit={aplicarAumentoMarca} className="mt-4">
+            <div className="grid grid-cols-[1fr_100px] gap-2.5">
+              <label className="text-xs font-semibold text-tinta/60">
+                Marca
+                <select
+                  required
+                  value={marcaSel || marcas[0] || ''}
+                  onChange={(event) => setMarcaSel(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+                >
+                  {marcas.map((brand) => (
+                    <option key={brand} value={brand}>
+                      {brand}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-tinta/60">
+                Aumento %
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  max="300"
+                  value={porcentaje}
+                  onChange={(event) => setPorcentaje(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 font-mono text-sm font-bold text-tinta"
+                />
+              </label>
+            </div>
+            <button
+              disabled={guardando || marcas.length === 0}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-sol py-3 text-sm font-extrabold text-[#121316] disabled:opacity-50"
+            >
+              <Check className="h-4 w-4" />
+              {guardando ? 'Actualizando...' : 'Aplicar aumento'}
+            </button>
+            {mensaje && (
+              <p className="mt-2 text-xs font-semibold text-verde">{mensaje}</p>
+            )}
+          </form>
+        </details>
       )}
 
-      {/* Lista de productos */}
-      {errorEliminar && (
-        <p role="alert" className="mt-4 text-sm font-semibold text-red-700">
-          {errorEliminar}
+      {error && (
+        <p role="alert" className="rounded-xl bg-alerta/10 p-3 text-sm font-semibold text-alerta">
+          {error}
         </p>
       )}
-      <ul className="mt-4 space-y-2.5">
-        {listaFiltrada.map((p) => {
-          const editando = editandoId === p.id
-          if (editando) {
-            return (
-              <li
-                key={p.id}
-                className="rounded-2xl border-2 border-sol bg-white p-4 shadow-sm"
-              >
-                <form onSubmit={(e) => guardarEdicion(e, p.id)}>
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-tinta/25 bg-papel text-tinta/50">
-                      <Camera className="h-5 w-5" strokeWidth={1.8} />
-                      <span className="mt-0.5 text-[11px] font-medium">
-                        Foto
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-bold text-tinta">
-                        {p.nombre}
-                      </p>
-                      <p className="text-xs text-tinta/55">
-                        Código {p.codigo_barras || 'Sin código'}
-                      </p>
-                    </div>
-                  </div>
 
-                  <div className="mt-3.5 grid grid-cols-3 gap-2.5">
-                    <label className="block text-xs font-medium text-tinta/60">
-                      Compra
-                      <div className="relative mt-1">
-                        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm font-bold text-tinta/60">
-                          $
-                        </span>
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={editForm.precio_costo}
-                          onChange={(e) =>
-                            setEditForm({
-                              ...editForm,
-                              precio_costo: e.target.value,
-                            })
-                          }
-                          className="w-full rounded-xl border border-tinta/15 bg-white py-2.5 pr-2 pl-6 text-sm font-bold text-tinta"
-                        />
-                      </div>
-                    </label>
-
-                    <label className="block text-xs font-medium text-tinta/60">
-                      Venta
-                      <div className="relative mt-1">
-                        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm font-bold text-tinta/60">
-                          $
-                        </span>
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={editForm.precio_venta}
-                          onChange={(e) =>
-                            setEditForm({
-                              ...editForm,
-                              precio_venta: e.target.value,
-                            })
-                          }
-                          className="w-full rounded-xl border border-tinta/15 bg-white py-2.5 pr-2 pl-6 text-sm font-bold text-tinta"
-                        />
-                      </div>
-                    </label>
-
-                    <label className="block text-xs font-medium text-tinta/60">
-                      Stock
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min="0"
-                        value={editForm.stock}
-                        onChange={(e) =>
-                          setEditForm({ ...editForm, stock: e.target.value })
-                        }
-                        className="mt-1 w-full rounded-xl border border-tinta/15 bg-white px-3 py-2.5 text-sm font-bold text-tinta"
-                      />
-                    </label>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={guardando}
-                    className="mt-3.5 w-full rounded-xl bg-sol py-3 text-sm font-bold text-tinta transition-transform active:scale-[0.98] disabled:opacity-60"
-                  >
-                    {guardando ? 'Guardando...' : 'Guardar cambios'}
-                  </button>
-                </form>
-              </li>
-            )
-          }
-
-          return (
-            <li
-              key={p.id}
-              className="flex items-center gap-3 rounded-2xl bg-white p-3.5 shadow-xs"
-            >
-              <AvatarProducto nombre={p.nombre} />
-
+      <ul className="space-y-2">
+        {listaFiltrada.map((product) => (
+          <li
+            key={product.id}
+            className="overflow-hidden rounded-xl border border-borde bg-white"
+          >
+            <div className="flex items-center gap-2.5 p-3">
+              <AvatarProducto nombre={product.name} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-tinta">
-                  {p.nombre}
+                <p className="truncate text-sm font-bold">{product.name}</p>
+                <p className="truncate text-[11px] text-tinta/50">
+                  {product.brand}
+                  {product.category ? ` · ${product.category}` : ''}
                 </p>
-                <p className="text-xs text-tinta/60">
-                  {p.marca} · Stock {p.stock}
-                </p>
+                {product.expirationDate && (
+                  <p className="mt-0.5 text-[10px] font-semibold text-tinta/45">
+                    Vence {new Date(`${product.expirationDate}T00:00:00`).toLocaleDateString('es-AR')}
+                  </p>
+                )}
               </div>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-extrabold text-tinta tabular-nums">
-                  {formatPesos(p.precio_venta)}
+              <div className="flex shrink-0 flex-col items-end">
+                <span className="text-sm font-extrabold tabular-nums">
+                  {formatPesos(product.salePrice)}
                 </span>
-                <button
-                  type="button"
-                  aria-label={`Editar ${p.nombre}`}
-                  onClick={() => abrirEdicion(p)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-papel text-tinta/70 transition-colors hover:bg-tinta/10"
+                <span
+                  className={`mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    product.stock <= product.minStock
+                      ? 'bg-alerta/10 text-alerta'
+                      : 'bg-verde/10 text-verde'
+                  }`}
                 >
-                  <Pencil className="h-4 w-4" strokeWidth={2} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Eliminar ${p.nombre}`}
-                  disabled={eliminandoId === p.id}
-                  onClick={() => borrarProducto(p)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700 transition-colors hover:bg-red-200 disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" strokeWidth={2} />
-                </button>
+                  {product.stock} u.
+                </span>
               </div>
-            </li>
-          )
-        })}
+              <button
+                type="button"
+                aria-label={`Editar ${product.name}`}
+                onClick={() =>
+                  editandoId === product.id
+                    ? setEditandoId(null)
+                    : abrirEdicion(product)
+                }
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-papel text-sol"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Eliminar ${product.name}`}
+                disabled={guardando}
+                onClick={() => borrarProducto(product)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-alerta/10 text-alerta disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
 
+            {editandoId === product.id && editForm && (
+              <form
+                onSubmit={(event) => guardarEdicion(event, product)}
+                className="grid grid-cols-2 gap-2 border-t border-borde p-3"
+              >
+                <label className="text-[11px] font-semibold text-tinta/55">
+                  Precio de costo
+                  <input
+                    required
+                    min="0"
+                    step="0.01"
+                    type="number"
+                    value={editForm.costPrice}
+                    onChange={(event) =>
+                      setEditForm({ ...editForm, costPrice: event.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-borde bg-papel px-2.5 py-2 text-sm font-bold text-tinta"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-tinta/55">
+                  Precio de venta
+                  <input
+                    required
+                    min="0"
+                    step="0.01"
+                    type="number"
+                    value={editForm.salePrice}
+                    onChange={(event) =>
+                      setEditForm({ ...editForm, salePrice: event.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-borde bg-papel px-2.5 py-2 text-sm font-bold text-tinta"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-tinta/55">
+                  Stock actual
+                  <input
+                    required
+                    min="0"
+                    type="number"
+                    value={editForm.stock}
+                    onChange={(event) =>
+                      setEditForm({ ...editForm, stock: event.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-borde bg-papel px-2.5 py-2 text-sm font-bold text-tinta"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-tinta/55">
+                  Stock mínimo
+                  <input
+                    required
+                    min="0"
+                    type="number"
+                    value={editForm.minStock}
+                    onChange={(event) =>
+                      setEditForm({ ...editForm, minStock: event.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-borde bg-papel px-2.5 py-2 text-sm font-bold text-tinta"
+                  />
+                </label>
+                <label className="col-span-2 text-[11px] font-semibold text-tinta/55">
+                  Fecha de vencimiento
+                  <input
+                    type="date"
+                    value={editForm.expirationDate}
+                    onChange={(event) =>
+                      setEditForm({
+                        ...editForm,
+                        expirationDate: event.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-borde bg-papel px-2.5 py-2 text-sm font-bold text-tinta"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={guardando}
+                  className="col-span-2 rounded-xl bg-sol py-2.5 text-sm font-extrabold text-[#121316] disabled:opacity-50"
+                >
+                  {guardando ? 'Guardando...' : 'Guardar cambios'}
+                </button>
+              </form>
+            )}
+          </li>
+        ))}
         {listaFiltrada.length === 0 && (
-          <li className="rounded-2xl bg-white p-6 text-center text-sm text-tinta/60 shadow-xs">
-            No se encontraron productos.
+          <li className="rounded-xl border border-borde bg-white p-6 text-center text-sm text-tinta/50">
+            No se encontraron productos para este filtro.
           </li>
         )}
       </ul>
+
+      <p className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-tinta/40">
+        <Camera className="h-3.5 w-3.5" />
+        Escaneá un código desde la pantalla de venta para agregar productos.
+      </p>
     </main>
   )
 }

@@ -1,15 +1,22 @@
-import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowUpRight, Moon, Sun, Wallet } from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
 import { formatFechaLarga, formatHora, formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
-import { Moon, Sun } from 'lucide-react'
+
+function fechaCorta(value) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString('es-AR', {
+    day: '2-digit',
+    month: 'short',
+  })
+}
 
 export default function Inicio({ theme, toggleTheme }) {
   const navigate = useNavigate()
   const location = useLocation()
   const volverA = `${location.pathname}${location.search}`
-  const { productos, hoyStats, demoMode } = useKiosco()
+  const { productos, hoyStats, cajaActual, demoMode } = useKiosco()
   const [ahora, setAhora] = useState(() => new Date())
 
   useEffect(() => {
@@ -17,42 +24,77 @@ export default function Inicio({ theme, toggleTheme }) {
     return () => clearInterval(timer)
   }, [])
 
-  const agotandose = productos
-    .filter((p) => p.stock <= p.stock_minimo)
-    .sort(
-      (a, b) =>
-        a.stock / Math.max(1, a.stock_minimo) -
-        b.stock / Math.max(1, b.stock_minimo)
+  const stockBajo = useMemo(
+    () =>
+      productos
+        .filter((product) => product.stock <= product.minStock)
+        .sort(
+          (a, b) =>
+            a.stock / Math.max(1, a.minStock) -
+            b.stock / Math.max(1, b.minStock)
+        )
+        .slice(0, 4),
+    [productos]
+  )
+  const proximosAVencer = useMemo(() => {
+    const hoy = new Date(ahora)
+    hoy.setHours(0, 0, 0, 0)
+    const limite = new Date(hoy)
+    limite.setDate(limite.getDate() + 30)
+    return productos
+      .filter((product) => {
+        if (!product.expirationDate) return false
+        const expiration = new Date(`${product.expirationDate}T00:00:00`)
+        return expiration >= hoy && expiration <= limite
+      })
+      .sort((a, b) => a.expirationDate.localeCompare(b.expirationDate))
+      .slice(0, 4)
+  }, [ahora, productos])
+
+  function reponer(product) {
+    navigate(
+      `/escanear?codigo=${encodeURIComponent(product.barcode)}`,
+      { state: { returnTo: volverA } }
     )
-    .slice(0, 6)
+  }
 
   return (
-    <main className="mx-auto max-w-md px-4 pt-5 pb-28">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-tinta/70">
-          {formatFechaLarga(ahora)}
-        </p>
-        {demoMode && (
-          <span className="rounded-full bg-sol/30 px-2.5 py-0.5 text-[11px] font-bold text-tinta">
-            Modo demo
-          </span>
-        )}
-      </div>
-
-      {/* Hero tarjeta reloj + métricas del día */}
-      <section className="mt-2.5 rounded-3xl bg-hero px-6 py-5 text-white shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <p className="hero-clock text-5xl font-extrabold tracking-tight leading-none tabular-nums">
-            {formatHora(ahora)}
+    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-tinta/55">
+            {formatFechaLarga(ahora)}
           </p>
+          <p className="mt-1 flex items-baseline gap-2">
+            <span className="hero-clock text-4xl font-extrabold tracking-tight tabular-nums">
+              {formatHora(ahora)}
+            </span>
+            {demoMode && (
+              <span className="rounded-full bg-sol/15 px-2 py-0.5 text-[10px] font-bold text-sol">
+                DEMO
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/caja"
+            className={`flex h-11 items-center gap-2 rounded-xl border px-3 text-xs font-bold ${
+              cajaActual
+                ? 'border-verde/30 bg-verde/10 text-verde'
+                : 'border-alerta/30 bg-alerta/10 text-alerta'
+            }`}
+          >
+            <Wallet className="h-4 w-4" />
+            {cajaActual ? 'Arqueo de caja' : 'Abrir caja'}
+          </Link>
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={
               theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'
             }
-            title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-borde bg-white text-sol"
           >
             {theme === 'dark' ? (
               <Sun className="h-5 w-5" aria-hidden="true" />
@@ -61,99 +103,114 @@ export default function Inicio({ theme, toggleTheme }) {
             )}
           </button>
         </div>
+      </header>
 
-        <div className="mt-5 grid grid-cols-2 gap-4">
-          <div>
-            <p className="text-xs font-medium text-white/70">Vendido hoy</p>
-            <p className="mt-0.5 text-2xl font-extrabold tracking-tight text-white tabular-nums">
-              {formatPesos(hoyStats.vendido)}
+      <section className="rounded-2xl border border-borde bg-white p-5">
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-tinta/50">
+          Vendido hoy
+        </p>
+        <p className="mt-1 text-4xl font-extrabold tracking-tight tabular-nums">
+          {formatPesos(hoyStats.vendido)}
+        </p>
+        <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-sol">
+          <ArrowUpRight className="h-4 w-4" />
+          Ganancia neta {formatPesos(hoyStats.ganancia)}
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-verde/10 px-3 py-2.5">
+            <p className="text-[11px] font-semibold text-tinta/55">Efectivo</p>
+            <p className="mt-0.5 text-sm font-extrabold text-verde tabular-nums">
+              {formatPesos(hoyStats.efectivo)}
             </p>
           </div>
-          <div>
-            <p className="text-xs font-medium text-white/70">Ganancia hoy</p>
-            <p className="mt-0.5 text-2xl font-extrabold tracking-tight text-sol tabular-nums">
-              {formatPesos(hoyStats.ganancia)}
+          <div className="rounded-xl bg-sol/10 px-3 py-2.5">
+            <p className="text-[11px] font-semibold text-tinta/55">Digital / QR</p>
+            <p className="mt-0.5 text-sm font-extrabold text-sol tabular-nums">
+              {formatPesos(hoyStats.digital)}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Botones de acción rápida */}
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => navigate('/vender')}
-          className="rounded-2xl bg-sol py-3.5 text-center text-base font-bold text-tinta shadow-xs transition-transform active:scale-[0.98]"
+          className="rounded-xl bg-sol py-3.5 text-sm font-extrabold text-[#121316]"
         >
-          Vender
+          Nueva venta
         </button>
         <button
           type="button"
           onClick={() =>
             navigate('/escanear', { state: { returnTo: volverA } })
           }
-          className="rounded-2xl border-2 border-tinta bg-white py-3.5 text-center text-base font-bold text-tinta transition-transform active:scale-[0.98]"
+          className="rounded-xl border border-borde bg-white py-3.5 text-sm font-extrabold text-tinta"
         >
-          Cargar producto
+          + Producto
         </button>
       </div>
 
-      {/* Sección Se están agotando */}
-      <section className="mt-6">
-        <h2 className="text-lg font-extrabold tracking-tight text-tinta">
-          Se están agotando
-        </h2>
-
-        {agotandose.length === 0 ? (
-          <div className="mt-3 rounded-2xl bg-white p-5 text-center text-sm text-tinta/60 shadow-xs">
-            Todo el stock está por encima del mínimo.
-          </div>
+      <section className="rounded-2xl border border-borde bg-white p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-extrabold">Stock bajo</h2>
+          <Link to="/inventario" className="text-xs font-bold text-sol">
+            Ver inventario
+          </Link>
+        </div>
+        {stockBajo.length === 0 ? (
+          <p className="py-2 text-sm text-tinta/50">No hay alertas de stock.</p>
         ) : (
-          <ul className="mt-3 space-y-2.5">
-            {agotandose.map((p) => {
-              const pct = Math.min(
-                100,
-                Math.round((p.stock / Math.max(1, p.stock_minimo)) * 100)
-              )
-              return (
-                <li
-                  key={p.id}
-                  className="flex items-center gap-3 rounded-2xl bg-white p-3.5 shadow-xs"
+          <ul className="space-y-2">
+            {stockBajo.map((product) => (
+              <li key={product.id} className="flex items-center gap-2.5">
+                <AvatarProducto nombre={product.name} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">{product.name}</p>
+                  <p className="text-xs text-alerta">
+                    Quedan {product.stock} · mínimo {product.minStock}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => reponer(product)}
+                  className="rounded-lg bg-sol/15 px-3 py-2 text-xs font-bold text-sol"
                 >
-                  <AvatarProducto nombre={p.nombre} />
+                  Reponer
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-tinta">
-                      {p.nombre}
-                    </p>
-                    <p className="text-xs text-tinta/60">
-                      Quedan {p.stock} · mínimo {p.stock_minimo}
-                    </p>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-tinta/10">
-                      <div
-                        className={`h-full rounded-full ${
-                          pct <= 45 ? 'bg-red-500' : 'bg-amber-500'
-                        }`}
-                        style={{ width: `${Math.max(8, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate(
-                        `/escanear?codigo=${encodeURIComponent(p.codigo_barras)}`,
-                        { state: { returnTo: volverA } }
-                      )
-                    }
-                    className="shrink-0 rounded-xl bg-tinta px-4 py-2 text-xs font-bold text-white transition-transform active:scale-95"
-                  >
-                    Reponer
-                  </button>
-                </li>
-              )
-            })}
+      <section className="rounded-2xl border border-borde bg-white p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-extrabold">Próximos a vencer</h2>
+          <Link to="/inventario" className="text-xs font-bold text-sol">
+            Ver todos
+          </Link>
+        </div>
+        {proximosAVencer.length === 0 ? (
+          <p className="py-2 text-sm text-tinta/50">
+            No hay productos por vencer en los próximos 30 días.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {proximosAVencer.map((product) => (
+              <li
+                key={product.id}
+                className="flex items-center justify-between gap-3"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <AvatarProducto nombre={product.name} />
+                  <p className="truncate text-sm font-bold">{product.name}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-alerta/10 px-2.5 py-1 text-[11px] font-bold text-alerta">
+                  {fechaCorta(product.expirationDate)}
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </section>

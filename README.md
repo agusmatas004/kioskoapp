@@ -1,16 +1,18 @@
-# React + Vite
+# Kiosko App
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+POS and inventory management for a neighborhood store, built with React and Vite.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm install
+npm run dev
+```
 
-## React Compiler
+Configure Supabase by copying `.env.example` to `.env` and setting `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Without those values, the app runs with demo data.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Supabase setup
 
-## Expanding the Oxlint configuration
+For a new project, run `schema.sql` in the Supabase SQL Editor first. Then run `supabase/migrations/20261204230000_pos_register_accounts.sql` to add product categories and expiration dates, POS payment methods, cash-register shifts, withdrawals, customer accounts, and the transactional RPCs used by sales and payments.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+The migration expects the existing `productos_kiosco`, `ventas`, and `venta_items` tables from `schema.sql`. It enables row-level security for the new tables and uses the authenticated user's ID to scope records. Sign-in must be configured before using persisted data.
