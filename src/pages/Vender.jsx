@@ -279,7 +279,7 @@ export default function Vender() {
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 pt-5 pb-72">
+    <main className="mx-auto max-w-md px-4 pt-5 pb-72 md:max-w-5xl md:pb-56 lg:max-w-6xl">
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-sol">
@@ -597,8 +597,7 @@ export default function Vender() {
       {!modoPistola && !ultimaVenta && (
         <form
           onSubmit={cobrar}
-          className="fixed inset-x-0 z-30 mx-auto w-full max-w-md px-3"
-          style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}
+          className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto w-full max-w-md px-3 md:bottom-4 md:max-w-2xl"
         >
           <div className="rounded-2xl border border-borde bg-white p-3 shadow-2xl">
             <div className="mb-2 flex items-center justify-between px-1">

@@ -21,10 +21,10 @@
   color-scheme: dark;
   --on-surface: #ffffff;
   --background: #121316;
-  --surface-card: #1c1e24;
-  --outline: #2a2d35;
+  --surface-card: rgb(28 30 36 / 0.72);
+  --outline: rgb(255 255 255 / 0.1);
   --primary: #f59e0b;
-  --hero-surface: #1c1e24;
+  --hero-surface: rgb(28 30 36 / 0.8);
   --hero-foreground: #ffffff;
   --chart-bar: #737782;
   --chart-bar-muted: #3a3d45;
@@ -34,8 +34,8 @@
   color-scheme: light;
   --on-surface: #191b23;
   --background: #ede7dc;
-  --surface-card: #e4ddd0;
-  --outline: #b8af9e;
+  --surface-card: rgb(255 255 255 / 0.66);
+  --outline: rgb(25 27 35 / 0.12);
   --primary: #0060ac;
   --hero-surface: #2d3038;
   --hero-foreground: #eff0fb;
@@ -46,11 +46,13 @@
 .bg-white {
   background-color: var(--surface-card);
   border-color: var(--outline);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
 }
 
 :root[data-theme='light'] .bg-white {
-  box-shadow: 0 2px 8px rgb(25 27 35 / 0.06);
+  box-shadow: 0 8px 24px rgb(25 27 35 / 0.07);
 }
 
 .bg-tinta {
@@ -59,6 +61,8 @@
 
 .bg-hero {
   background-color: var(--hero-surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 .bg-sol.text-tinta {
@@ -74,7 +78,7 @@
 }
 
 :root[data-theme='light'] .bg-papel:where(input, select) {
-  background-color: #f7f3eb;
+  background-color: rgb(255 255 255 / 0.72);
 }
 
 :root[data-theme='light'] .bg-sol.text-tinta {
@@ -93,6 +97,18 @@
 
 body {
   @apply bg-papel text-tinta font-sans antialiased;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgb(245 158 11 / 0.14), transparent 38%),
+    radial-gradient(circle at 88% 18%, rgb(16 185 129 / 0.1), transparent 36%),
+    radial-gradient(circle at 50% 95%, rgb(59 130 246 / 0.08), transparent 42%);
+  background-attachment: fixed;
+}
+
+:root[data-theme='light'] body {
+  background-image:
+    radial-gradient(circle at 12% 10%, rgb(245 158 11 / 0.18), transparent 40%),
+    radial-gradient(circle at 88% 18%, rgb(0 96 172 / 0.12), transparent 38%),
+    radial-gradient(circle at 50% 95%, rgb(16 185 129 / 0.1), transparent 42%);
 }
 
 button,

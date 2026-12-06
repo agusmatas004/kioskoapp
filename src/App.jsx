@@ -28,6 +28,7 @@ function AppRoutes({ theme, toggleTheme }) {
 
   return (
     <div className="min-h-dvh bg-papel text-tinta">
+      <BottomNav />
       <Routes>
         <Route
           path="/"
@@ -41,7 +42,6 @@ function AppRoutes({ theme, toggleTheme }) {
         <Route path="/reportes" element={<Reportes />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <BottomNav />
     </div>
   )
 }

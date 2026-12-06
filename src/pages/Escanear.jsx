@@ -259,7 +259,7 @@ export default function Escanear() {
   })
 
   return (
-    <main className="mx-auto max-w-md px-4 pt-5 pb-28">
+    <main className="mx-auto max-w-md px-4 pt-5 pb-28 md:max-w-2xl md:pb-10">
       <div className="flex items-center gap-3">
         <button
           type="button"

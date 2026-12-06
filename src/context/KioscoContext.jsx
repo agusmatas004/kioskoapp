@@ -28,13 +28,16 @@ function mapProductoRow(row) {
 }
 
 function mapClienteRow(row) {
-  const transactions = (row.movimientos_cuenta ?? []).map((movement) => ({
-    id: movement.id,
-    date: movement.creado_en,
-    type: movement.tipo,
-    amount: Number(movement.monto),
-    paymentMethod: movement.medio_pago,
-  }))
+  const transactions = (row.movimientos_cuenta ?? [])
+    .map((movement) => ({
+      id: movement.id,
+      date: movement.creado_en,
+      type: movement.tipo,
+      amount: Number(movement.monto),
+      paymentMethod: movement.medio_pago,
+      note: movement.nota ?? '',
+    }))
+    .sort((a, b) => new Date(a.date) - new Date(b.date))
 
   return {
     id: row.id,
@@ -185,7 +188,7 @@ export function KioscoProvider({ children }) {
   const cargarClientes = useCallback(async (kioscoId) => {
     const { data, error } = await supabase
       .from('clientes')
-      .select('id, nombre, telefono, movimientos_cuenta(id, tipo, monto, creado_en, medio_pago)')
+      .select('id, nombre, telefono, movimientos_cuenta(id, tipo, monto, nota, creado_en, medio_pago)')
       .eq('kiosco_id', kioscoId)
       .order('nombre')
     if (error) throw error
@@ -637,6 +640,69 @@ export function KioscoProvider({ children }) {
     return customer
   }
 
+  async function registrarDeudaCuenta(customerId, monto, nota = '') {
+    const amount = Number(monto)
+    const customer = clientes.find((item) => item.id === customerId)
+    if (!customer) throw new Error('No se encontró el cliente.')
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('El monto de la deuda debe ser mayor a cero.')
+    }
+
+    const note = nota.trim()
+    if (!isSupabaseConfigured) {
+      const transaction = {
+        id: Date.now(),
+        date: new Date().toISOString(),
+        type: 'cargo',
+        amount,
+        note,
+      }
+      setClientes((prev) =>
+        prev.map((item) =>
+          item.id === customerId
+            ? {
+                ...item,
+                balance: item.balance + amount,
+                transactions: [...item.transactions, transaction],
+              }
+            : item
+        )
+      )
+      return customer.balance + amount
+    }
+
+    const { error } = await supabase.from('movimientos_cuenta').insert({
+      cliente_id: customerId,
+      tipo: 'cargo',
+      monto: amount,
+      nota: note,
+    })
+    if (error) throw error
+
+    await cargarClientes(kiosco.id)
+    notificarCambio()
+    return customer.balance + amount
+  }
+
+  async function eliminarCliente(customerId) {
+    const customer = clientes.find((item) => item.id === customerId)
+    if (!customer) throw new Error('No se encontró el cliente.')
+
+    if (!isSupabaseConfigured) {
+      setClientes((prev) => prev.filter((item) => item.id !== customerId))
+      return
+    }
+
+    const { error } = await supabase
+      .from('clientes')
+      .delete()
+      .eq('id', customerId)
+    if (error) throw error
+
+    setClientes((prev) => prev.filter((item) => item.id !== customerId))
+    notificarCambio()
+  }
+
   async function registrarPagoCuenta(customerId, monto, paymentMethod) {
     const amount = Number(monto)
     const customer = clientes.find((item) => item.id === customerId)
@@ -727,6 +793,8 @@ export function KioscoProvider({ children }) {
         registrarRetiro,
         cerrarTurnoCaja,
         crearCliente,
+        registrarDeudaCuenta,
+        eliminarCliente,
         registrarPagoCuenta,
         cargarCajaActual,
         cargarClientes,

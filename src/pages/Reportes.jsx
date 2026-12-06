@@ -175,7 +175,7 @@ export default function Reportes() {
   )
 
   return (
-    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
+    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32 md:max-w-5xl md:pb-10 lg:max-w-6xl">
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-sol">
           Rendimiento del kiosco

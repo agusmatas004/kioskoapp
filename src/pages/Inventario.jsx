@@ -137,7 +137,7 @@ export default function Inventario() {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
+    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32 md:max-w-5xl md:pb-10 lg:max-w-6xl">
       <header className="flex items-end justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-sol">
@@ -239,7 +239,7 @@ export default function Inventario() {
         </p>
       )}
 
-      <ul className="space-y-2">
+      <ul className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3">
         {listaFiltrada.map((product) => (
           <li
             key={product.id}

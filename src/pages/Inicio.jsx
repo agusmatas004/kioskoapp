@@ -59,7 +59,7 @@ export default function Inicio({ theme, toggleTheme }) {
   }
 
   return (
-    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32">
+    <main className="mx-auto max-w-md space-y-4 px-4 pt-5 pb-32 md:max-w-5xl md:pb-10 lg:max-w-6xl">
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-tinta/55">
@@ -151,7 +151,8 @@ export default function Inicio({ theme, toggleTheme }) {
         </button>
       </div>
 
-      <section className="rounded-2xl border border-borde bg-white p-4">
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="rounded-2xl border border-borde bg-white p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-extrabold">Stock bajo</h2>
           <Link to="/inventario" className="text-xs font-bold text-sol">
@@ -184,7 +185,7 @@ export default function Inicio({ theme, toggleTheme }) {
         )}
       </section>
 
-      <section className="rounded-2xl border border-borde bg-white p-4">
+        <section className="rounded-2xl border border-borde bg-white p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-extrabold">Próximos a vencer</h2>
           <Link to="/inventario" className="text-xs font-bold text-sol">
@@ -213,7 +214,8 @@ export default function Inicio({ theme, toggleTheme }) {
             ))}
           </ul>
         )}
-      </section>
+        </section>
+      </div>
     </main>
   )
 }
