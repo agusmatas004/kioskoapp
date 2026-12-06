@@ -40,10 +40,24 @@ function datosDemo(periodo) {
   }
 }
 
+function datosVacios() {
+  return {
+    titulo: 'Ganancia de hoy',
+    ganancia: 0,
+    vendido: 0,
+    ventas: 0,
+    metodosPago: { efectivo: 0, digital: 0, fiado: 0 },
+    barras: HORAS.map((hour) => ({ label: `${hour}h`, valor: 0, activo: false })),
+    top: [],
+  }
+}
+
 export default function Reportes() {
   const { kiosco } = useKiosco()
   const [periodo, setPeriodo] = useState('hoy')
-  const [datos, setDatos] = useState(() => datosDemo('hoy'))
+  const [datos, setDatos] = useState(() =>
+    isSupabaseConfigured ? datosVacios() : datosDemo('hoy')
+  )
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
 

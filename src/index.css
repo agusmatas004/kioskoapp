@@ -73,7 +73,7 @@
   color: #ffffff;
 }
 
-.bg-papel:where(input, select) {
+:root[data-theme='light'] .bg-papel:where(input, select) {
   background-color: #f7f3eb;
 }
 

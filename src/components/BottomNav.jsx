@@ -56,7 +56,7 @@ export default function BottomNav() {
         <NavLink
           to="/vender"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 text-[10px] ${
+            `flex flex-col items-center gap-0.5 text-[11px] ${
               isActive ? 'font-bold text-tinta' : 'font-medium text-tinta/55'
             }`
           }
@@ -78,7 +78,7 @@ export default function BottomNav() {
         <NavLink
           to="/fiados"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 text-[10px] transition-colors ${
+            `flex flex-col items-center gap-0.5 text-[11px] transition-colors ${
               isActive ? 'font-bold text-tinta' : 'font-medium text-tinta/55'
             }`
           }
@@ -87,7 +87,7 @@ export default function BottomNav() {
             <>
               <span
                 className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-                  isActive ? 'bg-sol/15 text-sol' : ''
+                  isActive ? 'bg-sol/40 text-tinta' : ''
                 }`}
               >
                 <UsersRound className="h-5 w-5" strokeWidth={isActive ? 2.2 : 1.8} />
@@ -100,7 +100,7 @@ export default function BottomNav() {
         <NavLink
           to="/reportes"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 text-[10px] transition-colors ${
+            `flex flex-col items-center gap-0.5 text-[11px] transition-colors ${
               isActive ? 'font-bold text-tinta' : 'font-medium text-tinta/50'
             }`
           }
