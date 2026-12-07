@@ -20,9 +20,13 @@ create table kioscos (
 create table productos_kiosco (
   id bigint generated always as identity primary key,
   kiosco_id uuid not null references kioscos(id) on delete cascade,
-  catalogo_id bigint not null references productos_catalogo(id),
-  stock int not null default 0,
-  stock_minimo int not null default 5,
+  catalogo_id bigint references productos_catalogo(id),
+  nombre text,
+  marca text,
+  unidad_medida text not null default 'unidad'
+    check (unidad_medida in ('unidad', 'kg', 'g', 'l', 'ml')),
+  stock numeric(12,3) not null default 0,
+  stock_minimo numeric(12,3) not null default 5,
   precio_costo numeric(12,2) not null,
   precio_venta numeric(12,2) not null,
   unique (kiosco_id, catalogo_id)
@@ -36,8 +40,8 @@ create table ventas (
 create table venta_items (
   id bigint generated always as identity primary key,
   venta_id bigint not null references ventas(id) on delete cascade,
-  producto_kiosco_id bigint not null references productos_kiosco(id),
-  cantidad int not null,
+  producto_kiosco_id bigint references productos_kiosco(id),
+  cantidad numeric(12,3) not null,
   precio_venta_unitario numeric(12,2) not null,  -- precio del momento
   precio_costo_unitario numeric(12,2) not null   -- costo del momento
 );

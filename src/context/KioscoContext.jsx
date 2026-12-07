@@ -16,9 +16,10 @@ function mapProductoRow(row) {
     id: row.id,
     catalogId: row.catalogo_id,
     barcode: row.productos_catalogo?.codigo_barras ?? '',
-    name: row.productos_catalogo?.nombre ?? 'Producto',
-    brand: row.productos_catalogo?.marcas?.nombre ?? 'Sin marca',
+    name: row.nombre ?? row.productos_catalogo?.nombre ?? 'Producto',
+    brand: row.marca ?? row.productos_catalogo?.marcas?.nombre ?? 'Sin marca',
     category: row.categoria ?? '',
+    unit: row.unidad_medida ?? 'unidad',
     stock: Number(row.stock ?? 0),
     minStock: Number(row.stock_minimo ?? 5),
     costPrice: Number(row.precio_costo ?? 0),
@@ -68,22 +69,38 @@ export function KioscoProvider({ children }) {
   )
   const [clientes, setClientes] = useState(isSupabaseConfigured ? [] : DEMO_CLIENTES)
   const [loading, setLoading] = useState(true)
+  const [sessionError, setSessionError] = useState('')
   const syncChannelRef = useRef(null)
 
   const cargarDatosKiosco = useCallback(async (kioscoId) => {
     if (!supabase || !kioscoId) return
 
-    const { data: prods, error: productsError } = await supabase
+    const [productsResult, bestSellersResult] = await Promise.all([
+      supabase
       .from('productos_kiosco')
       .select(
-        'id, catalogo_id, categoria, stock, stock_minimo, precio_costo, precio_venta, fecha_vencimiento, productos_catalogo(codigo_barras, nombre, marcas(nombre))'
+        'id, catalogo_id, nombre, marca, unidad_medida, categoria, stock, stock_minimo, precio_costo, precio_venta, fecha_vencimiento, productos_catalogo(codigo_barras, nombre, marcas(nombre))'
       )
       .eq('kiosco_id', kioscoId)
-      .order('id', { ascending: true })
+      .order('id', { ascending: true }),
+      supabase.rpc('productos_mas_vendidos', { p_kiosco_id: kioscoId }),
+    ])
 
-    if (productsError) throw productsError
-    if (prods) {
-      setProductos(prods.map(mapProductoRow))
+    if (productsResult.error) throw productsResult.error
+    if (bestSellersResult.error) throw bestSellersResult.error
+    if (productsResult.data) {
+      const ventasPorProducto = new Map(
+        (bestSellersResult.data ?? []).map((product) => [
+          product.producto_kiosco_id,
+          Number(product.ventas_registradas),
+        ])
+      )
+      setProductos(
+        productsResult.data.map((row) => ({
+          ...mapProductoRow(row),
+          soldCount: ventasPorProducto.get(row.id) ?? 0,
+        }))
+      )
     }
 
     const inicioHoy = new Date()
@@ -198,6 +215,21 @@ export function KioscoProvider({ children }) {
     return mapped
   }, [])
 
+  const kioscoId = kiosco?.id
+  const recargarKiosco = useCallback(async () => {
+    if (!kioscoId || !isSupabaseConfigured) return null
+
+    const { data, error } = await supabase
+      .from('kioscos')
+      .select('id, nombre, estado, activo_hasta, mp_preapproval_id')
+      .eq('id', kioscoId)
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new Error('No se encontró el kiosco asociado a esta cuenta.')
+    setKiosco(data)
+    return data
+  }, [kioscoId])
+
   const inicializarSesion = useCallback(
     async (sessionUser) => {
       if (!sessionUser) {
@@ -213,20 +245,14 @@ export function KioscoProvider({ children }) {
 
       let { data: k, error } = await supabase
         .from('kioscos')
-        .select('id, nombre')
+        .select('id, nombre, estado, activo_hasta, mp_preapproval_id')
         .eq('owner_id', sessionUser.id)
         .limit(1)
         .maybeSingle()
       if (error) throw error
 
       if (!k) {
-        const { data: creado, error: createError } = await supabase
-          .from('kioscos')
-          .insert({ nombre: 'Mi Kiosco', owner_id: sessionUser.id })
-          .select('id, nombre')
-          .single()
-        if (createError) throw createError
-        k = creado
+        throw new Error('No se encontró el kiosco asociado a esta cuenta.')
       }
 
       setKiosco(k)
@@ -242,6 +268,25 @@ export function KioscoProvider({ children }) {
     [cargarCajaActual, cargarClientes, cargarDatosKiosco]
   )
 
+  const inicializarSesionSeguro = useCallback(
+    async (sessionUser) => {
+      setSessionError('')
+      try {
+        await inicializarSesion(sessionUser)
+      } catch (error) {
+        console.error('No se pudo inicializar la sesión del kiosco', error)
+        setUser(null)
+        setKiosco(null)
+        setProductos([])
+        setClientes([])
+        setCajaActual(null)
+        setSessionError('No se pudo cargar el kiosco. Verificá la migración de suscripciones y volvé a intentar.')
+        setLoading(false)
+      }
+    },
+    [inicializarSesion]
+  )
+
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setUser({ id: 'demo-user', email: 'demo@kiosco.app' })
@@ -253,18 +298,26 @@ export function KioscoProvider({ children }) {
       return
     }
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      inicializarSesion(session?.user ?? null)
-    })
+    supabase.auth
+      .getSession()
+      .then(({ data: { session }, error }) => {
+        if (error) throw error
+        return inicializarSesionSeguro(session?.user ?? null)
+      })
+      .catch((error) => {
+        console.error('No se pudo obtener la sesión de Supabase', error)
+        setSessionError('No se pudo verificar tu sesión. Actualizá la página para volver a intentar.')
+        setLoading(false)
+      })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      inicializarSesion(session?.user ?? null)
+      inicializarSesionSeguro(session?.user ?? null)
     })
 
     return () => subscription.unsubscribe()
-  }, [inicializarSesion])
+  }, [inicializarSesionSeguro])
 
   useEffect(() => {
     if (!isSupabaseConfigured || !kiosco?.id) return
@@ -302,6 +355,20 @@ export function KioscoProvider({ children }) {
           cargarCajaActual(kiosco.id)
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'kioscos',
+          filter: `id=eq.${kiosco.id}`,
+        },
+        () => {
+          recargarKiosco().catch((error) => {
+            console.error('No se pudo actualizar el kiosco', error)
+          })
+        }
+      )
       .subscribe()
 
     syncChannelRef.current = channel
@@ -309,7 +376,13 @@ export function KioscoProvider({ children }) {
       syncChannelRef.current = null
       supabase.removeChannel(channel)
     }
-  }, [kiosco?.id, cargarCajaActual, cargarClientes, cargarDatosKiosco])
+  }, [
+    kiosco?.id,
+    cargarCajaActual,
+    cargarClientes,
+    cargarDatosKiosco,
+    recargarKiosco,
+  ])
 
   function notificarCambio() {
     syncChannelRef.current?.send({
@@ -346,6 +419,123 @@ export function KioscoProvider({ children }) {
     setProductos((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...cambios } : p))
     )
+  }
+
+  async function crearProducto(producto) {
+    const nuevo = {
+      id: Date.now(),
+      catalogId: null,
+      barcode: String(producto.barcode ?? '').trim(),
+      name: producto.name.trim(),
+      brand: producto.brand.trim() || 'Sin marca',
+      category: producto.category.trim(),
+      unit: producto.unit,
+      stock: Number(producto.stock),
+      minStock: Number(producto.minStock),
+      costPrice: Number(producto.costPrice),
+      salePrice: Number(producto.salePrice),
+      expirationDate: producto.expirationDate || null,
+      soldCount: 0,
+    }
+
+    if (!nuevo.name) throw new Error('Ingresá el nombre del producto.')
+    if (!['unidad', 'kg', 'g', 'l', 'ml'].includes(nuevo.unit)) {
+      throw new Error('Elegí una unidad de medida válida.')
+    }
+    if (
+      !Number.isFinite(nuevo.stock) ||
+      nuevo.stock < 0 ||
+      !Number.isFinite(nuevo.minStock) ||
+      nuevo.minStock < 0 ||
+      !Number.isFinite(nuevo.costPrice) ||
+      nuevo.costPrice < 0 ||
+      !Number.isFinite(nuevo.salePrice) ||
+      nuevo.salePrice <= 0
+    ) {
+      throw new Error('Revisá el stock y los precios ingresados.')
+    }
+    if (
+      nuevo.unit === 'unidad' &&
+      (!Number.isInteger(nuevo.stock) || !Number.isInteger(nuevo.minStock))
+    ) {
+      throw new Error('El stock de productos por unidad debe ser entero.')
+    }
+    if (
+      nuevo.barcode &&
+      productos.some((item) => item.barcode === nuevo.barcode)
+    ) {
+      throw new Error('Ese código de barras ya está cargado en este inventario.')
+    }
+
+    if (!isSupabaseConfigured) {
+      setProductos((prev) => [...prev, nuevo])
+      return
+    }
+
+    let catalogoId = null
+    if (nuevo.barcode) {
+      let marcaId = null
+      if (producto.brand.trim()) {
+        const { data: marcaExistente, error: buscarMarcaError } = await supabase
+          .from('marcas')
+          .select('id')
+          .eq('nombre', producto.brand.trim())
+          .maybeSingle()
+        if (buscarMarcaError) throw buscarMarcaError
+        if (marcaExistente) {
+          marcaId = marcaExistente.id
+        } else {
+          const { data: marcaNueva, error: crearMarcaError } = await supabase
+            .from('marcas')
+            .insert({ nombre: producto.brand.trim() })
+            .select('id')
+            .single()
+          if (crearMarcaError) throw crearMarcaError
+          marcaId = marcaNueva.id
+        }
+      }
+
+      const { data: catalogo, error: catalogoError } = await supabase
+        .from('productos_catalogo')
+        .select('id')
+        .eq('codigo_barras', nuevo.barcode)
+        .maybeSingle()
+      if (catalogoError) throw catalogoError
+
+      if (catalogo) {
+        catalogoId = catalogo.id
+      } else {
+        const { data, error } = await supabase
+          .from('productos_catalogo')
+          .insert({
+            codigo_barras: nuevo.barcode,
+            nombre: nuevo.name,
+            marca_id: marcaId,
+          })
+          .select('id')
+          .single()
+        if (error) throw error
+        catalogoId = data.id
+      }
+    }
+
+    const { error } = await supabase.from('productos_kiosco').insert({
+      kiosco_id: kiosco.id,
+      catalogo_id: catalogoId,
+      nombre: nuevo.name,
+      marca: producto.brand.trim(),
+      unidad_medida: nuevo.unit,
+      categoria: nuevo.category,
+      stock: nuevo.stock,
+      stock_minimo: nuevo.minStock,
+      precio_costo: nuevo.costPrice,
+      precio_venta: nuevo.salePrice,
+      fecha_vencimiento: nuevo.expirationDate,
+    })
+    if (error) throw error
+
+    await cargarDatosKiosco(kiosco.id)
+    notificarCambio()
   }
 
   async function eliminarProducto(id) {
@@ -762,6 +952,7 @@ export function KioscoProvider({ children }) {
         cargarDatosKiosco(kiosco.id),
         cargarCajaActual(kiosco.id),
         cargarClientes(kiosco.id),
+        recargarKiosco(),
       ])
       notificarCambio()
     }
@@ -784,8 +975,10 @@ export function KioscoProvider({ children }) {
         cajaActual,
         clientes,
         loading,
+        sessionError,
         demoMode: !isSupabaseConfigured,
         actualizarProducto,
+        crearProducto,
         eliminarProducto,
         subirPreciosPorMarca,
         registrarVenta,
@@ -798,6 +991,7 @@ export function KioscoProvider({ children }) {
         registrarPagoCuenta,
         cargarCajaActual,
         cargarClientes,
+        recargarKiosco,
         recargar,
         signOut,
       }}

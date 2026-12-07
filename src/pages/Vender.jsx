@@ -3,34 +3,20 @@ import { Link } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import {
   Banknote,
-  Candy,
   Camera,
   CheckCircle2,
-  Croissant,
   Minus,
-  Package,
   Plus,
   ScanBarcode,
-  ShoppingBasket,
   Smartphone,
-  Snowflake,
   Trash2,
   Wifi,
 } from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
-import { METODOS_PAGO, PRODUCTOS_RAPIDOS } from '../lib/models'
+import { METODOS_PAGO } from '../lib/models'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
-
-const ICONOS_RAPIDOS = {
-  ShoppingBasket,
-  Candy,
-  Croissant,
-  Smartphone,
-  Package,
-  Snowflake,
-}
 
 function playBeep() {
   const AudioContext = window.AudioContext || window.webkitAudioContext
@@ -61,8 +47,6 @@ export default function Vender() {
   const [modoPistola, setModoPistola] = useState(false)
   const [medioPago, setMedioPago] = useState(METODOS_PAGO.EFECTIVO)
   const [clienteId, setClienteId] = useState('')
-  const [articuloRapido, setArticuloRapido] = useState(null)
-  const [montoRapido, setMontoRapido] = useState('')
   const [avisoScan, setAvisoScan] = useState('')
   const [error, setError] = useState('')
   const [cobrando, setCobrando] = useState(false)
@@ -96,6 +80,7 @@ export default function Vender() {
         productId: product.id,
         name: product.name,
         brand: product.brand,
+        unit: product.unit ?? 'unidad',
         quantity: 1,
         unitPrice: product.salePrice,
         costPrice: product.costPrice,
@@ -223,31 +208,44 @@ export default function Vender() {
     0
   )
 
+  const accesosRapidos = useMemo(
+    () =>
+      productos
+        .filter((product) => product.stock > 0)
+        .sort((a, b) => (b.soldCount ?? 0) - (a.soldCount ?? 0))
+        .slice(0, 6),
+    [productos]
+  )
+
   function cambiarCantidad(index, delta) {
     setCarrito((prev) =>
       prev
         .map((item, itemIndex) =>
           itemIndex === index
-            ? { ...item, quantity: item.quantity + delta }
+            ? {
+                ...item,
+                quantity: Math.min(
+                  Math.round((item.quantity + delta) * 1000) / 1000,
+                  item.productId != null ? item.stock : Infinity
+                ),
+              }
             : item
         )
         .filter((item) => item.quantity > 0)
     )
   }
 
-  function agregarArticuloRapido(event) {
-    event.preventDefault()
-    const amount = Number(montoRapido)
-    if (!Number.isFinite(amount) || amount <= 0 || !articuloRapido) return
-    agregarAlCarrito({
-      productId: null,
-      name: articuloRapido.name,
-      quantity: 1,
-      unitPrice: amount,
-      costPrice: 0,
-    })
-    setArticuloRapido(null)
-    setMontoRapido('')
+  function establecerCantidad(index, valor) {
+    setCarrito((prev) =>
+      prev.map((item, itemIndex) => {
+        if (itemIndex !== index) return item
+        let quantity = Number(valor)
+        if (!Number.isFinite(quantity) || quantity <= 0) return item
+        if (item.unit === 'unidad') quantity = Math.round(quantity)
+        if (item.productId != null) quantity = Math.min(quantity, item.stock)
+        return { ...item, quantity }
+      })
+    )
   }
 
   async function cobrar(event) {
@@ -429,23 +427,28 @@ export default function Vender() {
             Acceso rápido
           </h2>
           <div className="mt-2.5 grid grid-cols-3 gap-2">
-            {PRODUCTOS_RAPIDOS.map((quickItem) => {
-              const Icon = ICONOS_RAPIDOS[quickItem.icon]
-              return (
-                <button
-                  key={quickItem.name}
-                  type="button"
-                  onClick={() => setArticuloRapido(quickItem)}
-                  className="flex min-h-[86px] flex-col items-center justify-center gap-2 rounded-xl border border-borde bg-white p-2 text-center transition-colors hover:border-sol/50"
-                >
-                  <Icon className="h-5 w-5 text-sol" />
-                  <span className="text-[11px] font-bold leading-tight">
-                    {quickItem.label}
-                  </span>
-                </button>
-              )
-            })}
+            {accesosRapidos.map((product) => (
+              <button
+                key={product.id}
+                type="button"
+                onClick={() => agregarProducto(product)}
+                className="flex min-h-[86px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-borde bg-white p-2 text-center transition-colors hover:border-sol/50"
+              >
+                <AvatarProducto nombre={product.name} />
+                <span className="line-clamp-2 text-[11px] font-bold leading-tight">
+                  {product.name}
+                </span>
+                <span className="text-[10px] font-semibold text-tinta/55">
+                  {formatPesos(product.salePrice)} / {product.unit ?? 'unidad'}
+                </span>
+              </button>
+            ))}
           </div>
+          {accesosRapidos.length === 0 && (
+            <p className="mt-2 rounded-xl border border-dashed border-borde p-3 text-center text-xs text-tinta/55">
+              Cargá productos con stock para tenerlos a mano en esta sección.
+            </p>
+          )}
         </section>
       )}
 
@@ -477,7 +480,7 @@ export default function Vender() {
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-extrabold">Carrito</h2>
             <span className="text-xs font-semibold text-tinta/50">
-              {carrito.reduce((sum, item) => sum + item.quantity, 0)} artículos
+              {carrito.length} productos
             </span>
           </div>
           {carrito.length === 0 ? (
@@ -504,14 +507,16 @@ export default function Vender() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{item.name}</p>
                     <p className="text-xs text-tinta/50 tabular-nums">
-                      {formatPesos(item.unitPrice)} c/u
+                      {formatPesos(item.unitPrice)} / {item.unit ?? 'unidad'}
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       aria-label={`Quitar uno de ${item.name}`}
-                      onClick={() => cambiarCantidad(index, -1)}
+                      onClick={() =>
+                        cambiarCantidad(index, item.unit === 'unidad' ? -1 : -0.1)
+                      }
                       className="flex h-8 w-8 items-center justify-center rounded-lg bg-papel text-tinta/70"
                     >
                       {item.quantity === 1 ? (
@@ -520,17 +525,26 @@ export default function Vender() {
                         <Minus className="h-4 w-4" />
                       )}
                     </button>
-                    <span className="w-5 text-center text-sm font-bold tabular-nums">
-                      {item.quantity}
-                    </span>
+                    <input
+                      aria-label={`Cantidad de ${item.name}`}
+                      type="number"
+                      min="0.001"
+                      step={item.unit === 'unidad' ? '1' : '0.001'}
+                      value={item.quantity}
+                      onChange={(event) => establecerCantidad(index, event.target.value)}
+                      className="w-14 rounded-md bg-papel px-1 py-1 text-center text-xs font-bold tabular-nums"
+                    />
                     <button
                       type="button"
                       aria-label={`Sumar uno de ${item.name}`}
                       disabled={
                         item.productId != null &&
-                        item.quantity >= item.stock
+                        item.quantity + (item.unit === 'unidad' ? 1 : 0.1) >
+                          item.stock
                       }
-                      onClick={() => cambiarCantidad(index, 1)}
+                      onClick={() =>
+                        cambiarCantidad(index, item.unit === 'unidad' ? 1 : 0.1)
+                      }
                       className="flex h-8 w-8 items-center justify-center rounded-lg bg-sol text-[#121316] disabled:opacity-40"
                     >
                       <Plus className="h-4 w-4" />
@@ -544,54 +558,6 @@ export default function Vender() {
             </ul>
           )}
         </section>
-      )}
-
-      {articuloRapido && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setArticuloRapido(null)
-          }}
-        >
-          <form
-            onSubmit={agregarArticuloRapido}
-            className="w-full max-w-sm rounded-2xl border border-borde bg-white p-5 shadow-2xl"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="modal-rapido-title"
-          >
-            <h2 id="modal-rapido-title" className="text-lg font-extrabold">
-              {articuloRapido.label}
-            </h2>
-            <label className="mt-4 block text-sm font-semibold text-tinta/70">
-              Precio de venta
-              <input
-                autoFocus
-                required
-                min="0.01"
-                step="0.01"
-                type="number"
-                inputMode="decimal"
-                value={montoRapido}
-                onChange={(event) => setMontoRapido(event.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-borde bg-papel px-4 py-3 text-2xl font-extrabold text-tinta"
-              />
-            </label>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setArticuloRapido(null)}
-                className="rounded-xl border border-borde py-3 text-sm font-bold"
-              >
-                Cancelar
-              </button>
-              <button className="rounded-xl bg-sol py-3 text-sm font-extrabold text-[#121316]">
-                Agregar
-              </button>
-            </div>
-          </form>
-        </div>
       )}
 
       {!modoPistola && !ultimaVenta && (

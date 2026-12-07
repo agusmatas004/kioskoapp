@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Camera, Check, ChevronDown, Pencil, Search, Trash2 } from 'lucide-react'
+import { Camera, Check, ChevronDown, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
@@ -11,9 +11,23 @@ const FILTROS = [
   { id: 'marca', label: 'Subir por marca' },
 ]
 
+const NUEVO_PRODUCTO_VACIO = {
+  name: '',
+  barcode: '',
+  brand: '',
+  category: '',
+  unit: 'unidad',
+  stock: '0',
+  minStock: '5',
+  costPrice: '',
+  salePrice: '',
+  expirationDate: '',
+}
+
 export default function Inventario() {
   const {
     productos,
+    crearProducto,
     actualizarProducto,
     eliminarProducto,
     subirPreciosPorMarca,
@@ -28,6 +42,8 @@ export default function Inventario() {
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [fechaActual] = useState(() => new Date())
+  const [mostrarFormulario, setMostrarFormulario] = useState(false)
+  const [nuevoProducto, setNuevoProducto] = useState(NUEVO_PRODUCTO_VACIO)
 
   const marcas = useMemo(
     () => [...new Set(productos.map((product) => product.brand).filter(Boolean))].sort(),
@@ -128,6 +144,23 @@ export default function Inventario() {
     }
   }
 
+  async function guardarNuevoProducto(event) {
+    event.preventDefault()
+    setError('')
+    setMensaje('')
+    setGuardando(true)
+    try {
+      await crearProducto(nuevoProducto)
+      setMensaje(`Se agregó ${nuevoProducto.name.trim()} al inventario.`)
+      setNuevoProducto(NUEVO_PRODUCTO_VACIO)
+      setMostrarFormulario(false)
+    } catch (err) {
+      setError(err.message || 'No se pudo cargar el producto.')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
   function buscarCodigo(event) {
     if (event.key !== 'Enter') return
     const match = productos.find(
@@ -147,10 +180,178 @@ export default function Inventario() {
             Inventario
           </h1>
         </div>
-        <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-tinta/60">
-          {productos.length} productos
-        </span>
+        <div className="flex flex-col items-end gap-2">
+          <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-tinta/60">
+            {productos.length} productos
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setError('')
+              setMostrarFormulario((visible) => !visible)
+            }}
+            className="flex items-center gap-1.5 rounded-xl bg-sol px-3 py-2 text-xs font-extrabold text-[#121316]"
+          >
+            {mostrarFormulario ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {mostrarFormulario ? 'Cerrar' : 'Cargar nuevo producto'}
+          </button>
+        </div>
       </header>
+
+      {mostrarFormulario && (
+        <form
+          onSubmit={guardarNuevoProducto}
+          className="space-y-3 rounded-2xl border border-borde bg-white p-4"
+        >
+          <div>
+            <h2 className="text-base font-extrabold">Nuevo producto</h2>
+            <p className="mt-1 text-xs text-tinta/55">
+              Para productos sueltos, elegí la unidad y cargá el stock y el precio en esa misma medida.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="col-span-2 text-xs font-semibold text-tinta/60">
+              Nombre
+              <input
+                required
+                maxLength="120"
+                value={nuevoProducto.name}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, name: event.target.value })
+                }
+                placeholder="Ej. Queso cremoso"
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+              />
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Se vende por
+              <select
+                value={nuevoProducto.unit}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, unit: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+              >
+                <option value="unidad">Unidad</option>
+                <option value="kg">Kilogramo (kg)</option>
+                <option value="g">Gramo (g)</option>
+                <option value="l">Litro (l)</option>
+                <option value="ml">Mililitro (ml)</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Código de barras (opcional)
+              <input
+                value={nuevoProducto.barcode}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, barcode: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 font-mono text-sm text-tinta"
+              />
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Marca
+              <input
+                value={nuevoProducto.brand}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, brand: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm text-tinta"
+              />
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Categoría
+              <input
+                value={nuevoProducto.category}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, category: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm text-tinta"
+              />
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Stock ({nuevoProducto.unit})
+              <input
+                required
+                min="0"
+                step={nuevoProducto.unit === 'unidad' ? '1' : '0.001'}
+                type="number"
+                value={nuevoProducto.stock}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, stock: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+              />
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Stock mínimo ({nuevoProducto.unit})
+              <input
+                required
+                min="0"
+                step={nuevoProducto.unit === 'unidad' ? '1' : '0.001'}
+                type="number"
+                value={nuevoProducto.minStock}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, minStock: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+              />
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Precio de costo
+              <input
+                required
+                min="0"
+                step="0.01"
+                type="number"
+                value={nuevoProducto.costPrice}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, costPrice: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+              />
+            </label>
+            <label className="text-xs font-semibold text-tinta/60">
+              Precio de venta / {nuevoProducto.unit}
+              <input
+                required
+                min="0.01"
+                step="0.01"
+                type="number"
+                value={nuevoProducto.salePrice}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, salePrice: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+              />
+            </label>
+            <label className="col-span-2 text-xs font-semibold text-tinta/60">
+              Fecha de vencimiento (opcional)
+              <input
+                type="date"
+                value={nuevoProducto.expirationDate}
+                onChange={(event) =>
+                  setNuevoProducto({ ...nuevoProducto, expirationDate: event.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            disabled={guardando}
+            className="w-full rounded-xl bg-sol py-3 text-sm font-extrabold text-[#121316] disabled:opacity-50"
+          >
+            {guardando ? 'Guardando...' : 'Guardar producto'}
+          </button>
+        </form>
+      )}
+
+      {mensaje && (
+        <p className="rounded-xl bg-verde/10 p-3 text-sm font-semibold text-verde">
+          {mensaje}
+        </p>
+      )}
 
       <label className="relative block">
         <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-tinta/40" />
@@ -270,7 +471,7 @@ export default function Inventario() {
                       : 'bg-verde/10 text-verde'
                   }`}
                 >
-                  {product.stock} u.
+                  {product.stock} {product.unit ?? 'unidad'}
                 </span>
               </div>
               <button
@@ -330,10 +531,11 @@ export default function Inventario() {
                   />
                 </label>
                 <label className="text-[11px] font-semibold text-tinta/55">
-                  Stock actual
+                  Stock actual ({product.unit ?? 'unidad'})
                   <input
                     required
                     min="0"
+                    step={product.unit === 'unidad' ? '1' : '0.001'}
                     type="number"
                     value={editForm.stock}
                     onChange={(event) =>
@@ -343,10 +545,11 @@ export default function Inventario() {
                   />
                 </label>
                 <label className="text-[11px] font-semibold text-tinta/55">
-                  Stock mínimo
+                  Stock mínimo ({product.unit ?? 'unidad'})
                   <input
                     required
                     min="0"
+                    step={product.unit === 'unidad' ? '1' : '0.001'}
                     type="number"
                     value={editForm.minStock}
                     onChange={(event) =>

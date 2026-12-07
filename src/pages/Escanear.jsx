@@ -57,6 +57,7 @@ export default function Escanear() {
           name: local.name,
           brand: local.brand,
           category: local.category,
+          unit: local.unit ?? 'unidad',
         })
         setExistente(local)
         setForm({
@@ -85,7 +86,7 @@ export default function Escanear() {
 
       const { data: mio } = await supabase
         .from('productos_kiosco')
-        .select('id, categoria, stock, precio_costo, precio_venta, fecha_vencimiento')
+        .select('id, categoria, unidad_medida, stock, precio_costo, precio_venta, fecha_vencimiento')
         .eq('kiosco_id', kiosco.id)
         .eq('catalogo_id', cat.id)
         .maybeSingle()
@@ -95,6 +96,7 @@ export default function Escanear() {
         name: cat.nombre,
         brand: cat.marcas?.nombre ?? '',
         category: mio?.categoria ?? '',
+        unit: mio?.unidad_medida ?? 'unidad',
       })
       setExistente(mio)
       setForm({
@@ -157,6 +159,7 @@ export default function Escanear() {
             category: form.categoria.trim(),
             stock: Number(form.cantidad || 0),
             minStock: 5,
+            unit: producto?.unit ?? 'unidad',
             costPrice: Number(form.costo),
             salePrice: Number(form.venta),
             expirationDate: form.vencimiento || null,
@@ -231,6 +234,7 @@ export default function Escanear() {
           precio_costo: Number(form.costo),
           precio_venta: Number(form.venta),
           fecha_vencimiento: form.vencimiento || null,
+          unidad_medida: existente?.unidad_medida ?? producto?.unit ?? 'unidad',
         },
         { onConflict: 'kiosco_id,catalogo_id' }
       )
@@ -356,12 +360,13 @@ export default function Escanear() {
           )}
 
           <label className="block text-xs font-semibold text-tinta/70">
-            Cantidad que ingresa
+            Cantidad que ingresa ({producto?.unit ?? 'unidad'})
             <input
               required
               type="number"
-              inputMode="numeric"
+              inputMode="decimal"
               min="0"
+              step={producto?.unit === 'unidad' ? '1' : '0.001'}
               {...campo('cantidad')}
             />
           </label>

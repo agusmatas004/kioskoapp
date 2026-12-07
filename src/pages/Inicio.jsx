@@ -169,7 +169,8 @@ export default function Inicio({ theme, toggleTheme }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{product.name}</p>
                   <p className="text-xs text-alerta">
-                    Quedan {product.stock} · mínimo {product.minStock}
+                    Quedan {product.stock} {product.unit ?? 'unidad'} · mínimo{' '}
+                    {product.minStock} {product.unit ?? 'unidad'}
                   </p>
                 </div>
                 <button

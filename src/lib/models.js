@@ -15,9 +15,9 @@ export const METODOS_PAGO = {
  * @property {number} salePrice
  * @property {number} stock
  * @property {number} minStock
+ * @property {'unidad'|'kg'|'g'|'l'|'ml'} unit
  * @property {string|null} expirationDate
  */
-
 /**
  * @typedef {Object} SaleItem
  * @property {number|null} productId
@@ -74,12 +74,3 @@ export const METODOS_PAGO = {
  * @property {number} balance
  * @property {AccountTransaction[]} transactions
  */
-
-export const PRODUCTOS_RAPIDOS = [
-  { name: 'Varios', label: 'Varios $', icon: 'ShoppingBasket' },
-  { name: 'Caramelos', label: 'Caramelos', icon: 'Candy' },
-  { name: 'Pan / Facturas', label: 'Pan / Facturas', icon: 'Croissant' },
-  { name: 'Carga Virtual', label: 'Carga Virtual', icon: 'Smartphone' },
-  { name: 'Cigarrillos', label: 'Cigarrillos', icon: 'Package' },
-  { name: 'Hielo', label: 'Hielo', icon: 'Snowflake' },
-]

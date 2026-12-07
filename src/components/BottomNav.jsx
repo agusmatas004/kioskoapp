@@ -1,5 +1,13 @@
 import { NavLink } from 'react-router-dom'
-import { Home, Box, ScanBarcode, BarChart2, UsersRound, Wallet } from 'lucide-react'
+import {
+  Home,
+  Box,
+  ScanBarcode,
+  BarChart2,
+  UsersRound,
+  Wallet,
+  CreditCard,
+} from 'lucide-react'
 
 const ITEMS_DESKTOP = [
   { to: '/', label: 'Inicio', icon: Home, end: true },
@@ -8,6 +16,7 @@ const ITEMS_DESKTOP = [
   { to: '/fiados', label: 'Fiados', icon: UsersRound },
   { to: '/caja', label: 'Caja', icon: Wallet },
   { to: '/reportes', label: 'Reportes', icon: BarChart2 },
+  { to: '/suscripcion', label: 'Suscripción', icon: CreditCard },
 ]
 
 export default function BottomNav() {
@@ -58,7 +67,7 @@ export default function BottomNav() {
         aria-label="Navegación móvil"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-borde bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5 items-end px-1 pt-2 pb-2.5">
+        <div className="mx-auto grid max-w-md grid-cols-6 items-end px-1 pt-2 pb-2.5">
           <NavLink
             to="/"
             end
@@ -166,6 +175,28 @@ export default function BottomNav() {
                   <BarChart2 className="h-5 w-5" strokeWidth={isActive ? 2.2 : 1.8} />
                 </span>
                 <span>Reportes</span>
+              </>
+            )}
+          </NavLink>
+
+          <NavLink
+            to="/suscripcion"
+            className={({ isActive }) =>
+              `flex flex-col items-center gap-0.5 text-[9px] transition-colors ${
+                isActive ? 'font-bold text-tinta' : 'font-medium text-tinta/50'
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                    isActive ? 'bg-sol/40 text-tinta' : ''
+                  }`}
+                >
+                  <CreditCard className="h-5 w-5" strokeWidth={isActive ? 2.2 : 1.8} />
+                </span>
+                <span className="whitespace-nowrap">Suscripción</span>
               </>
             )}
           </NavLink>
