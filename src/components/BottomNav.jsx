@@ -7,7 +7,9 @@ import {
   UsersRound,
   Wallet,
   CreditCard,
+  ShieldCheck,
 } from 'lucide-react'
+import { useKiosco } from '../context/KioscoContext'
 
 const ITEMS_DESKTOP = [
   { to: '/', label: 'Inicio', icon: Home, end: true },
@@ -20,6 +22,11 @@ const ITEMS_DESKTOP = [
 ]
 
 export default function BottomNav() {
+  const { esAdmin } = useKiosco()
+  const desktopItems = esAdmin
+    ? [...ITEMS_DESKTOP, { to: '/admin', label: 'Admin', icon: ShieldCheck }]
+    : ITEMS_DESKTOP
+
   return (
     <>
       {/* Barra superior horizontal en tablet y computadora */}
@@ -38,7 +45,7 @@ export default function BottomNav() {
           </NavLink>
 
           <div className="flex items-center gap-1.5">
-            {ITEMS_DESKTOP.map((item) => {
+            {desktopItems.map((item) => {
               const Icon = item.icon
               return (
                 <NavLink

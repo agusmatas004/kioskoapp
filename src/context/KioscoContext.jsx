@@ -69,6 +69,7 @@ export function KioscoProvider({ children }) {
   )
   const [clientes, setClientes] = useState(isSupabaseConfigured ? [] : DEMO_CLIENTES)
   const [loading, setLoading] = useState(true)
+  const [esAdmin, setEsAdmin] = useState(false)
   const [sessionError, setSessionError] = useState('')
   const syncChannelRef = useRef(null)
 
@@ -235,6 +236,7 @@ export function KioscoProvider({ children }) {
       if (!sessionUser) {
         setUser(null)
         setKiosco(null)
+        setEsAdmin(false)
         setProductos([])
         setClientes([])
         setCajaActual(null)
@@ -257,11 +259,16 @@ export function KioscoProvider({ children }) {
 
       setKiosco(k)
       if (k) {
-        await Promise.all([
+        const [, , , adminResult] = await Promise.all([
           cargarDatosKiosco(k.id),
           cargarCajaActual(k.id),
           cargarClientes(k.id),
+          supabase.rpc('es_admin').then(
+            (res) => Boolean(res?.data),
+            () => false
+          ),
         ])
+        setEsAdmin(adminResult)
       }
       setLoading(false)
     },
@@ -277,6 +284,7 @@ export function KioscoProvider({ children }) {
         console.error('No se pudo inicializar la sesión del kiosco', error)
         setUser(null)
         setKiosco(null)
+        setEsAdmin(false)
         setProductos([])
         setClientes([])
         setCajaActual(null)
@@ -975,6 +983,7 @@ export function KioscoProvider({ children }) {
         cajaActual,
         clientes,
         loading,
+        esAdmin,
         sessionError,
         demoMode: !isSupabaseConfigured,
         actualizarProducto,
