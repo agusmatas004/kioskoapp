@@ -16,6 +16,9 @@ const PRECIO_MENSUAL_ARS = Number(
   import.meta.env.VITE_SUSCRIPCION_MENSUAL_ARS || 15000
 )
 
+// Debe coincidir con la duración de la prueba definida en la base de datos.
+const DIAS_PRUEBA = 7
+
 function fechaLegible(fecha) {
   if (!fecha) return 'Sin fecha'
   return fecha.toLocaleDateString('es-AR', {
@@ -175,9 +178,11 @@ export default function Suscripcion({ bloqueada = false }) {
                 Plan Kiosco Pro
               </p>
               <p className="mt-0.5 text-xs font-medium text-tinta/55">
-                {estado === 'prueba'
-                  ? 'Acceso de prueba por 7 días'
-                  : 'Renovación mensual'}
+                {estado !== 'prueba'
+                  ? 'Renovación mensual'
+                  : diasRestantes > 0
+                    ? `Prueba gratis · ${diasRestantes === 1 ? 'te queda 1 día' : `te quedan ${diasRestantes} días`}`
+                    : 'Prueba gratis terminada'}
               </p>
             </div>
           </div>
@@ -219,7 +224,7 @@ export default function Suscripcion({ bloqueada = false }) {
               <div
                 className="h-full rounded-full bg-sol transition-[width]"
                 style={{
-                  width: `${Math.min(100, Math.max(0, ((14 - diasRestantes) / 14) * 100))}%`,
+                  width: `${Math.min(100, Math.max(0, ((DIAS_PRUEBA - diasRestantes) / DIAS_PRUEBA) * 100))}%`,
                 }}
               />
             </div>
