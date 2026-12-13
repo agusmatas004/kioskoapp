@@ -1,14 +1,28 @@
+import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      input: {
+        main: resolve(import.meta.dirname, 'index.html'),
+        // Panel de gestión: aplicación aparte, instalable por separado.
+        admin: resolve(import.meta.dirname, 'admin/index.html'),
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // El panel tiene su propia página: no se reemplaza por la app del kiosco.
+        navigateFallbackDenylist: [/^\/admin/],
+      },
       manifest: {
         name: 'Kiosco',
         short_name: 'Kiosco',
@@ -21,5 +35,18 @@ export default defineConfig({
         ],
       },
     }),
+    {
+      // El panel usa su propio manifest (/admin/manifest.webmanifest) para
+      // instalarse como una app aparte: se quita el de la app del kiosco.
+      name: 'panel-admin-manifest',
+      enforce: 'post',
+      transformIndexHtml: {
+        order: 'post',
+        handler(html, ctx) {
+          if (!ctx.path.startsWith('/admin/')) return html
+          return html.replace(/\s*<link rel="manifest" href="\/manifest\.webmanifest">/, '')
+        },
+      },
+    },
   ],
 })
