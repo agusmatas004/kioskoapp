@@ -100,7 +100,7 @@ export default function Suscripcion({ bloqueada = false }) {
   }
 
   async function cancelar() {
-    if (!window.confirm('¿Querés cancelar tu suscripción? Mantendrás el acceso hasta la fecha de vencimiento.')) {
+    if (!window.confirm(`¿Desactivar la renovación automática?\n\nNo se te va a volver a cobrar. Seguís usando la app con todo normal hasta el ${fechaLegible(fechaVencimiento)}, y tus datos quedan guardados.`)) {
       return
     }
 
@@ -109,10 +109,10 @@ export default function Suscripcion({ bloqueada = false }) {
     setMensaje('')
     try {
       await cancelarSuscripcion()
-      setMensaje('Suscripción cancelada. Conservás el acceso hasta la fecha indicada.')
+      setMensaje(`Renovación automática desactivada. Seguís teniendo acceso hasta el ${fechaLegible(fechaVencimiento)}.`)
     } catch (failure) {
       console.error('No se pudo cancelar la suscripción', failure)
-      setError(failure.message || 'No se pudo cancelar la suscripción.')
+      setError(failure.message || 'No se pudo desactivar la renovación automática.')
     } finally {
       setCargando(false)
     }
@@ -348,7 +348,7 @@ export default function Suscripcion({ bloqueada = false }) {
               disabled={cargando}
               className="mt-3 w-full rounded-xl border border-borde px-4 py-3 text-sm font-bold text-tinta/70 disabled:opacity-60"
             >
-              Cancelar suscripción
+              Desactivar renovación automática
             </button>
           )}
 
@@ -367,8 +367,10 @@ export default function Suscripcion({ bloqueada = false }) {
 
       {accesoHastaVencimiento && (
         <p className="rounded-xl border border-borde bg-white p-4 text-sm font-medium text-tinta/70">
-          Conservás el acceso hasta el{' '}
-          <strong>{fechaLegible(fechaVencimiento)}</strong>; después la cuenta quedará en pausa.
+          La renovación automática está desactivada. Seguís teniendo acceso hasta el{' '}
+          <strong>{fechaLegible(fechaVencimiento)}</strong>. Para no perder el acceso
+          después de esa fecha, elegí un plan arriba y volvé a suscribirte: los días que te
+          quedan se suman.
         </p>
       )}
 
