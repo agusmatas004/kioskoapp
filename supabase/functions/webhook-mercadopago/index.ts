@@ -1,6 +1,7 @@
 import { HttpError, errorResponse, handleOptions, jsonResponse } from '../_shared/http.ts'
 import {
   mercadoPagoRequest,
+  mesesPorCobro,
   type AuthorizedPayment,
   type Preapproval,
   uuidReference,
@@ -113,6 +114,7 @@ Deno.serve(async (request) => {
             typeof invoice.transaction_amount === 'number'
               ? invoice.transaction_amount
               : null,
+          p_meses: mesesPorCobro(subscription),
         })
         if (paymentError) {
           console.error('No se pudo aplicar el pago aprobado de Mercado Pago')

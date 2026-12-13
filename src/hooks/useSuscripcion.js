@@ -52,10 +52,11 @@ export function useSuscripcion() {
     }
   }, [recargarKiosco])
 
-  const crearSuscripcion = useCallback(async () => {
+  const crearSuscripcion = useCallback(async (plan = 'mensual') => {
     if (!supabase) throw new Error('Configurá Supabase para activar pagos.')
     const { data, error } = await supabase.functions.invoke('crear-suscripcion', {
       method: 'POST',
+      body: { plan: plan === 'anual' ? 'anual' : 'mensual' },
     })
     if (error) throw await functionError(error)
     if (data?.alreadySubscribed) {
@@ -91,6 +92,7 @@ export function useSuscripcion() {
     loading,
     demoMode,
     estado: kiosco?.estado ?? 'pausada',
+    plan: kiosco?.plan === 'anual' ? 'anual' : 'mensual',
     activo,
     fechaVencimiento,
     diasRestantes: Math.ceil(milisegundosRestantes / 86400000),

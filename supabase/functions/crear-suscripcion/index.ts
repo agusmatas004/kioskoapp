@@ -1,6 +1,9 @@
 import { HttpError, errorResponse, handleOptions, jsonResponse } from '../_shared/http.ts'
 import {
+  PLANES,
   mercadoPagoRequest,
+  mesesPorCobro,
+  type Plan,
   type Preapproval,
 } from '../_shared/mercadopago.ts'
 import {
@@ -17,6 +20,15 @@ Deno.serve(async (request) => {
     const admin = createAdminClient()
     const user = await requireUser(request, admin)
     if (!user.email) throw new HttpError(400, 'La cuenta no tiene un email válido.')
+
+    let plan: Plan = 'mensual'
+    try {
+      const body = (await request.json()) as { plan?: unknown } | null
+      if (body?.plan === 'anual') plan = 'anual'
+    } catch {
+      // Sin cuerpo: plan mensual.
+    }
+    const planConfig = PLANES[plan]
 
     const { data: kiosk, error: kioskError } = await admin
       .from('kioscos')
@@ -36,20 +48,28 @@ Deno.serve(async (request) => {
       if (String(current.external_reference) !== kiosk.id) {
         throw new HttpError(409, 'La suscripción existente no corresponde a este kiosco.')
       }
-      if (current.status === 'pending') {
-        if (!current.init_point) {
-          throw new HttpError(502, 'La suscripción pendiente no tiene un enlace de checkout.')
-        }
-        return jsonResponse({ checkoutUrl: current.init_point })
-      }
       if (current.status === 'authorized') {
         return jsonResponse({ alreadySubscribed: true })
       }
+      if (current.status === 'pending') {
+        if (mesesPorCobro(current) === planConfig.meses) {
+          if (!current.init_point) {
+            throw new HttpError(502, 'La suscripción pendiente no tiene un enlace de checkout.')
+          }
+          return jsonResponse({ checkoutUrl: current.init_point })
+        }
+        // Eligió otro plan: se cancela el checkout pendiente antes de crear uno nuevo.
+        await mercadoPagoRequest<Preapproval>(
+          `/preapproval/${encodeURIComponent(kiosk.mp_preapproval_id)}`,
+          accessToken,
+          { method: 'PUT', body: JSON.stringify({ status: 'cancelled' }) }
+        )
+      }
     }
 
-    const monthlyAmount = Number(requiredEnv('MP_MONTHLY_AMOUNT_ARS'))
-    if (!Number.isFinite(monthlyAmount) || monthlyAmount <= 0) {
-      throw new HttpError(500, 'El precio mensual configurado no es válido.')
+    const amount = Number(requiredEnv(planConfig.env))
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new HttpError(500, 'El precio configurado no es válido.')
     }
 
     const supabaseUrl = requiredEnv('SUPABASE_URL').replace(/\/+$/, '')
@@ -60,13 +80,13 @@ Deno.serve(async (request) => {
     const created = await mercadoPagoRequest<Preapproval>('/preapproval', accessToken, {
       method: 'POST',
       body: JSON.stringify({
-        reason: 'Suscripción mensual Kiosco',
+        reason: planConfig.reason,
         external_reference: kiosk.id,
         payer_email: payerEmail,
         auto_recurring: {
-          frequency: 1,
+          frequency: planConfig.meses,
           frequency_type: 'months',
-          transaction_amount: monthlyAmount,
+          transaction_amount: amount,
           currency_id: 'ARS',
         },
         back_url: `${appUrl}/suscripcion?checkout=return`,

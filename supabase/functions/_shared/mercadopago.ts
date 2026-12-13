@@ -47,7 +47,24 @@ export interface Preapproval {
   status: string
   external_reference?: string | number
   init_point?: string
+  auto_recurring?: {
+    frequency?: number
+    frequency_type?: string
+  }
 }
+
+// Meses de acceso que corresponden a cada cobro: 12 para el plan anual, 1 para el mensual.
+export function mesesPorCobro(subscription: Preapproval): number {
+  const recurring = subscription.auto_recurring
+  return recurring?.frequency_type === 'months' && recurring.frequency === 12 ? 12 : 1
+}
+
+export const PLANES = {
+  mensual: { meses: 1, env: 'MP_MONTHLY_AMOUNT_ARS', reason: 'Suscripción mensual Kiosco' },
+  anual: { meses: 12, env: 'MP_ANNUAL_AMOUNT_ARS', reason: 'Suscripción anual Kiosco' },
+} as const
+
+export type Plan = keyof typeof PLANES
 
 export interface AuthorizedPayment {
   id: number | string

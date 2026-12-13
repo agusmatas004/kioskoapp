@@ -17,10 +17,8 @@ import {
 import { useKiosco } from '../context/KioscoContext'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { formatPesos } from '../lib/formato'
+import { PRECIO_ANUAL_ARS, PRECIO_MENSUAL_ARS } from '../lib/precios'
 
-const PRECIO_MENSUAL_ARS = Number(
-  import.meta.env.VITE_SUSCRIPCION_MENSUAL_ARS || 15000
-)
 const DIA_MS = 86400000
 const DIAS_AVISO = 7
 
@@ -90,7 +88,7 @@ function vencePronto(item, ahoraMs) {
 function montoSugerido(cantidad, unidad) {
   const n = Number(cantidad) || 0
   if (unidad === 'meses') return n * PRECIO_MENSUAL_ARS
-  if (unidad === 'anios') return n * 12 * PRECIO_MENSUAL_ARS
+  if (unidad === 'anios') return n * PRECIO_ANUAL_ARS
   return 0
 }
 

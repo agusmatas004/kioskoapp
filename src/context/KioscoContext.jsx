@@ -222,7 +222,7 @@ export function KioscoProvider({ children }) {
 
     const { data, error } = await supabase
       .from('kioscos')
-      .select('id, nombre, estado, activo_hasta, mp_preapproval_id')
+      .select('id, nombre, estado, activo_hasta, mp_preapproval_id, plan')
       .eq('id', kioscoId)
       .maybeSingle()
     if (error) throw error
@@ -247,7 +247,7 @@ export function KioscoProvider({ children }) {
 
       let { data: k, error } = await supabase
         .from('kioscos')
-        .select('id, nombre, estado, activo_hasta, mp_preapproval_id')
+        .select('id, nombre, estado, activo_hasta, mp_preapproval_id, plan')
         .eq('owner_id', sessionUser.id)
         .limit(1)
         .maybeSingle()

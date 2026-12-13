@@ -12,9 +12,12 @@ import {
 import { useSuscripcion } from '../hooks/useSuscripcion'
 import { formatPesos } from '../lib/formato'
 
-const PRECIO_MENSUAL_ARS = Number(
-  import.meta.env.VITE_SUSCRIPCION_MENSUAL_ARS || 15000
-)
+import {
+  AHORRO_ANUAL_ARS,
+  MESES_GRATIS_ANUAL,
+  PRECIO_ANUAL_ARS,
+  PRECIO_MENSUAL_ARS,
+} from '../lib/precios'
 
 // Debe coincidir con la duración de la prueba definida en la base de datos.
 const DIAS_PRUEBA = 7
@@ -34,6 +37,7 @@ export default function Suscripcion({ bloqueada = false }) {
     loading,
     demoMode,
     estado,
+    plan,
     activo,
     fechaVencimiento,
     diasRestantes,
@@ -44,6 +48,7 @@ export default function Suscripcion({ bloqueada = false }) {
   } = useSuscripcion()
   const [searchParams, setSearchParams] = useSearchParams()
   const [cargando, setCargando] = useState(false)
+  const [planElegido, setPlanElegido] = useState('anual')
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
   const checkoutRetorno = searchParams.get('checkout') === 'return'
@@ -70,7 +75,7 @@ export default function Suscripcion({ bloqueada = false }) {
     setError('')
     setMensaje('')
     try {
-      const result = await crearSuscripcion()
+      const result = await crearSuscripcion(planElegido)
       if (result.checkoutUrl) {
         window.location.assign(result.checkoutUrl)
       } else if (result.alreadySubscribed) {
@@ -179,7 +184,9 @@ export default function Suscripcion({ bloqueada = false }) {
               </p>
               <p className="mt-0.5 text-xs font-medium text-tinta/55">
                 {estado !== 'prueba'
-                  ? 'Renovación mensual'
+                  ? plan === 'anual'
+                    ? 'Renovación anual'
+                    : 'Renovación mensual'
                   : diasRestantes > 0
                     ? `Prueba gratis · ${diasRestantes === 1 ? 'te queda 1 día' : `te quedan ${diasRestantes} días`}`
                     : 'Prueba gratis terminada'}
@@ -210,10 +217,15 @@ export default function Suscripcion({ bloqueada = false }) {
           <div className="rounded-xl bg-papel/70 p-3">
             <p className="flex items-center gap-1.5 text-[11px] font-semibold text-tinta/55">
               <CreditCard className="h-3.5 w-3.5" />
-              Precio mensual
+              {estado === 'activa' && plan === 'anual' ? 'Precio anual' : 'Precio mensual'}
             </p>
             <p className="mt-1 text-sm font-bold">
-              {formatPesos(PRECIO_MENSUAL_ARS)} ARS
+              {formatPesos(
+                estado === 'activa' && plan === 'anual'
+                  ? PRECIO_ANUAL_ARS
+                  : PRECIO_MENSUAL_ARS
+              )}{' '}
+              ARS
             </p>
           </div>
         </div>
@@ -239,21 +251,64 @@ export default function Suscripcion({ bloqueada = false }) {
 
       {!demoMode && (
         <section className="rounded-2xl border border-sol bg-white p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-sol">
-                Recomendado
-              </p>
-              <h2 className="mt-1 font-display text-lg font-extrabold">
-                Plan Kiosco Pro
-              </h2>
-            </div>
-            <p className="text-right">
-              <span className="block text-2xl font-extrabold">
-                {formatPesos(PRECIO_MENSUAL_ARS)}
-              </span>
-              <span className="text-[11px] text-tinta/55">por mes</span>
-            </p>
+          <h2 className="font-display text-lg font-extrabold">
+            Elegí tu plan
+          </h2>
+          <div
+            role="radiogroup"
+            aria-label="Plan de suscripción"
+            className="mt-3 grid gap-2.5 sm:grid-cols-2"
+          >
+            {[
+              {
+                id: 'anual',
+                titulo: 'Anual',
+                precio: PRECIO_ANUAL_ARS,
+                periodo: 'por año',
+                detalle: `Equivale a ${formatPesos(Math.round(PRECIO_ANUAL_ARS / 12))} por mes. Ahorrás ${formatPesos(AHORRO_ANUAL_ARS)}.`,
+                etiqueta: `${MESES_GRATIS_ANUAL} meses gratis`,
+              },
+              {
+                id: 'mensual',
+                titulo: 'Mensual',
+                precio: PRECIO_MENSUAL_ARS,
+                periodo: 'por mes',
+                detalle: 'Se cobra todos los meses. Cancelás cuando quieras.',
+                etiqueta: null,
+              },
+            ].map((opcion) => {
+              const elegido = planElegido === opcion.id
+              return (
+                <button
+                  key={opcion.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={elegido}
+                  onClick={() => setPlanElegido(opcion.id)}
+                  className={`rounded-xl border-2 p-3.5 text-left transition-colors ${
+                    elegido ? 'border-sol bg-sol/10' : 'border-borde bg-papel/40'
+                  }`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold">{opcion.titulo}</span>
+                    {opcion.etiqueta && (
+                      <span className="rounded-full bg-verde/15 px-2 py-0.5 text-[10px] font-extrabold text-verde">
+                        {opcion.etiqueta}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-1.5 block">
+                    <span className="text-2xl font-extrabold tabular-nums">
+                      {formatPesos(opcion.precio)}
+                    </span>{' '}
+                    <span className="text-[11px] text-tinta/55">{opcion.periodo}</span>
+                  </span>
+                  <span className="mt-1 block text-[11px] font-medium text-tinta/60">
+                    {opcion.detalle}
+                  </span>
+                </button>
+              )
+            })}
           </div>
           <ul className="mt-4 space-y-2 text-sm font-medium">
             {[
@@ -278,7 +333,11 @@ export default function Suscripcion({ bloqueada = false }) {
             {cargando ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />
             ) : (
-              <>{activo ? 'Suscribirme ahora' : 'Reactivar'} <ArrowRight className="h-4 w-4" /></>
+              <>
+                {activo ? 'Suscribirme' : 'Reactivar'}{' '}
+                {planElegido === 'anual' ? 'al plan anual' : 'al plan mensual'}
+                <ArrowRight className="h-4 w-4" />
+              </>
             )}
           </button>
 
@@ -325,7 +384,7 @@ export default function Suscripcion({ bloqueada = false }) {
       )}
       {kiosco?.mp_preapproval_id && activo && estado === 'activa' && (
         <p className="text-center text-[11px] font-medium text-tinta/45">
-          Tu suscripción se renueva automáticamente cada mes.
+          Tu suscripción se renueva automáticamente cada {plan === 'anual' ? 'año' : 'mes'}.
         </p>
       )}
     </main>
