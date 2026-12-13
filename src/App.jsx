@@ -11,10 +11,11 @@ import Login from './pages/Login'
 import Caja from './pages/Caja'
 import Fiados from './pages/Fiados'
 import Suscripcion from './pages/Suscripcion'
+import Admin from './pages/Admin'
 import { useSuscripcion } from './hooks/useSuscripcion'
 
 function AppRoutes({ theme, toggleTheme }) {
-  const { user, loading, sessionError } = useKiosco()
+  const { user, loading, sessionError, esAdmin } = useKiosco()
   const { activo, demoMode, diasRestantes } = useSuscripcion()
 
   if (loading) {
@@ -55,7 +56,10 @@ function AppRoutes({ theme, toggleTheme }) {
   if (!activo) {
     return (
       <div className="min-h-dvh bg-papel text-tinta">
-        <Suscripcion bloqueada />
+        <Routes>
+          {esAdmin && <Route path="/admin" element={<Admin />} />}
+          <Route path="*" element={<Suscripcion bloqueada />} />
+        </Routes>
       </div>
     )
   }
@@ -93,6 +97,7 @@ function AppRoutes({ theme, toggleTheme }) {
         <Route path="/fiados" element={<Fiados />} />
         <Route path="/reportes" element={<Reportes />} />
         <Route path="/suscripcion" element={<Suscripcion />} />
+        <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>

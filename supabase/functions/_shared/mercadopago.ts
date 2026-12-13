@@ -24,7 +24,18 @@ export async function mercadoPagoRequest<T>(
   }
 
   if (!response.ok) {
-    console.error('Mercado Pago respondió con error', response.status)
+    const detail = result as {
+      message?: unknown
+      error?: unknown
+      cause?: Array<{ code?: unknown; description?: unknown }>
+    }
+    console.error('Mercado Pago respondió con error', response.status, {
+      message: detail?.message,
+      error: detail?.error,
+      cause: Array.isArray(detail?.cause)
+        ? detail.cause.map((item) => ({ code: item?.code, description: item?.description }))
+        : undefined,
+    })
     throw new HttpError(502, 'Mercado Pago no pudo procesar la solicitud.')
   }
 
@@ -43,6 +54,7 @@ export interface AuthorizedPayment {
   preapproval_id: string
   external_reference?: string | number
   status?: string
+  transaction_amount?: number
   payment?: {
     id?: number | string
     status?: string

@@ -109,6 +109,10 @@ Deno.serve(async (request) => {
           p_kiosco_id: kiosk.id,
           p_preapproval_id: subscription.id,
           p_payment_id: String(invoice.id),
+          p_monto:
+            typeof invoice.transaction_amount === 'number'
+              ? invoice.transaction_amount
+              : null,
         })
         if (paymentError) {
           console.error('No se pudo aplicar el pago aprobado de Mercado Pago')

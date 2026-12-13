@@ -317,7 +317,10 @@ export default function Vender() {
         </button>
         <button
           type="button"
-          onClick={() => setModoPistola(true)}
+          onClick={() => {
+            setModoPistola(true)
+            setCamara(true)
+          }}
           className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-bold ${
             modoPistola ? 'bg-sol text-[#121316]' : 'text-tinta/60'
           }`}
@@ -328,9 +331,23 @@ export default function Vender() {
       </div>
 
       {modoPistola && (
-        <section className="mt-3 rounded-xl border border-sol/30 bg-sol/10 p-3 text-xs text-tinta/75">
-          Escaneá un código desde este dispositivo para enviarlo a otra pantalla
-          de venta de tu kiosco.
+        <section className="mt-3 flex items-center gap-3 rounded-xl border border-sol/30 bg-sol/10 p-3 text-xs text-tinta/75">
+          <p className="flex-1">
+            Escaneá un código desde este dispositivo para enviarlo a otra
+            pantalla de venta de tu kiosco.
+          </p>
+          <button
+            type="button"
+            aria-label={camara ? 'Cerrar cámara' : 'Abrir cámara'}
+            onClick={() => setCamara((current) => !current)}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+              camara
+                ? 'bg-alerta text-white'
+                : 'border border-borde bg-white text-sol'
+            }`}
+          >
+            <Camera className="h-5 w-5" />
+          </button>
         </section>
       )}
 
@@ -400,7 +417,7 @@ export default function Vender() {
         </section>
       )}
 
-      {camara && !modoPistola && (
+      {camara && (
         <div className="mt-3 overflow-hidden rounded-xl bg-black">
           <div id="lector-venta" />
           <p className="bg-white px-3 py-2 text-center text-xs text-tinta/65">

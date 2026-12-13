@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowUpRight, Moon, Sun, Wallet } from 'lucide-react'
+import { ArrowUpRight, Moon, ShieldCheck, Sun, Wallet } from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
 import { formatFechaLarga, formatHora, formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
@@ -16,7 +16,7 @@ export default function Inicio({ theme, toggleTheme }) {
   const navigate = useNavigate()
   const location = useLocation()
   const volverA = `${location.pathname}${location.search}`
-  const { productos, hoyStats, cajaActual, demoMode } = useKiosco()
+  const { productos, hoyStats, cajaActual, demoMode, esAdmin } = useKiosco()
   const [ahora, setAhora] = useState(() => new Date())
 
   useEffect(() => {
@@ -77,6 +77,15 @@ export default function Inicio({ theme, toggleTheme }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {esAdmin && (
+            <Link
+              to="/admin"
+              className="flex h-11 items-center gap-1.5 rounded-xl border border-sol/40 bg-sol/15 px-3 text-xs font-bold text-sol md:hidden"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Admin
+            </Link>
+          )}
           <Link
             to="/caja"
             className={`flex h-11 items-center gap-2 rounded-xl border px-3 text-xs font-bold ${

@@ -176,7 +176,7 @@ export default function Suscripcion({ bloqueada = false }) {
               </p>
               <p className="mt-0.5 text-xs font-medium text-tinta/55">
                 {estado === 'prueba'
-                  ? 'Acceso de prueba por 14 días'
+                  ? 'Acceso de prueba por 7 días'
                   : 'Renovación mensual'}
               </p>
             </div>

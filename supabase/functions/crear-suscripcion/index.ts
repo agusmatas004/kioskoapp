@@ -54,12 +54,15 @@ Deno.serve(async (request) => {
 
     const supabaseUrl = requiredEnv('SUPABASE_URL').replace(/\/+$/, '')
     const appUrl = requiredEnv('APP_URL').replace(/\/+$/, '')
+    // Solo para probar con credenciales de prueba: Mercado Pago exige que el
+    // pagador sea un usuario de prueba. En producción, no definir este secret.
+    const payerEmail = Deno.env.get('MP_TEST_PAYER_EMAIL')?.trim() || user.email
     const created = await mercadoPagoRequest<Preapproval>('/preapproval', accessToken, {
       method: 'POST',
       body: JSON.stringify({
         reason: 'Suscripción mensual Kiosco',
         external_reference: kiosk.id,
-        payer_email: user.email,
+        payer_email: payerEmail,
         auto_recurring: {
           frequency: 1,
           frequency_type: 'months',
