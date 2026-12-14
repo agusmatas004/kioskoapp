@@ -7,9 +7,11 @@ import {
   CheckCircle2,
   CreditCard,
   LoaderCircle,
+  LogOut,
   ShieldCheck,
 } from 'lucide-react'
 import { useSuscripcion } from '../hooks/useSuscripcion'
+import { useKiosco } from '../context/KioscoContext'
 import { formatPesos } from '../lib/formato'
 import { SuscripcionSkeleton } from '../components/Skeleton'
 import { EnlacesLegales } from './Legal'
@@ -48,6 +50,7 @@ export default function Suscripcion({ bloqueada = false }) {
     crearSuscripcion,
     cancelarSuscripcion,
   } = useSuscripcion()
+  const { user, signOut } = useKiosco()
   const [searchParams, setSearchParams] = useSearchParams()
   const [cargando, setCargando] = useState(false)
   const [planElegido, setPlanElegido] = useState('anual')
@@ -386,6 +389,28 @@ export default function Suscripcion({ bloqueada = false }) {
         <p className="text-center text-[11px] font-medium text-tinta/45">
           Tu suscripción se renueva automáticamente cada {plan === 'anual' ? 'año' : 'mes'}.
         </p>
+      )}
+      {user && (
+        <section className="flex items-center justify-between gap-3 rounded-2xl border border-borde bg-white p-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-tinta/45">
+              Tu cuenta
+            </p>
+            <p className="truncate text-sm font-semibold">{user.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('¿Cerrar sesión en este dispositivo? Tus datos no se borran.')) {
+                signOut()
+              }
+            }}
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-borde px-3 py-2 text-xs font-bold text-tinta/70"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Cerrar sesión
+          </button>
+        </section>
       )}
       <EnlacesLegales className="pt-2" />
     </main>
