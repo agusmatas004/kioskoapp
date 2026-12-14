@@ -14,6 +14,27 @@ import {
 import { useKiosco } from '../context/KioscoContext'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
+import {
+  esSuelto,
+  etiquetaPrecio,
+  formatCantidad,
+  medidaChica,
+  medidaGrande,
+  precioDesde100,
+  precioPor100,
+} from '../lib/sueltos'
+
+// Redondea a centavos para no mostrar cosas como 1499.9999.
+const aCentavos = (valor) => String(Math.round(Number(valor) * 100) / 100)
+
+function AyudaPrecio({ valor, unit }) {
+  if (!esSuelto(unit) || !valor) return null
+  return (
+    <span className="mt-1 block text-[10px] font-semibold text-tinta/45">
+      = {formatPesos(Number(valor) * 10)} el {medidaGrande(unit) === 'kg' ? 'kilo' : 'litro'}
+    </span>
+  )
+}
 
 const FILTROS = [
   { id: 'todos', label: 'Todos' },
@@ -88,9 +109,14 @@ export default function Inventario() {
   function abrirEdicion(product) {
     setError('')
     setEditandoId(product.id)
+    const suelto = esSuelto(product.unit)
     setEditForm({
-      costPrice: String(product.costPrice),
-      salePrice: String(product.salePrice),
+      costPrice: suelto
+        ? aCentavos(precioPor100(product.costPrice, product.unit))
+        : String(product.costPrice),
+      salePrice: suelto
+        ? aCentavos(precioPor100(product.salePrice, product.unit))
+        : String(product.salePrice),
       stock: String(product.stock),
       minStock: String(product.minStock),
       expirationDate: product.expirationDate ?? '',
@@ -102,9 +128,12 @@ export default function Inventario() {
     setError('')
     setGuardando(true)
     try {
+      const suelto = esSuelto(product.unit)
+      const costo = Number(editForm.costPrice || 0)
+      const venta = Number(editForm.salePrice || 0)
       await actualizarProducto(product.id, {
-        costPrice: Number(editForm.costPrice || 0),
-        salePrice: Number(editForm.salePrice || 0),
+        costPrice: suelto ? precioDesde100(costo, product.unit) : costo,
+        salePrice: suelto ? precioDesde100(venta, product.unit) : venta,
         stock: Number(editForm.stock || 0),
         minStock: Number(editForm.minStock || 0),
         expirationDate: editForm.expirationDate || null,
@@ -162,7 +191,17 @@ export default function Inventario() {
     setMensaje('')
     setGuardando(true)
     try {
-      await crearProducto(nuevoProducto)
+      const suelto = esSuelto(nuevoProducto.unit)
+      await crearProducto({
+        ...nuevoProducto,
+        // En pantalla el precio de sueltos se carga por 100 g / 100 ml.
+        costPrice: suelto
+          ? precioDesde100(nuevoProducto.costPrice || 0, nuevoProducto.unit)
+          : nuevoProducto.costPrice,
+        salePrice: suelto
+          ? precioDesde100(nuevoProducto.salePrice || 0, nuevoProducto.unit)
+          : nuevoProducto.salePrice,
+      })
       setMensaje(`Se agregó ${nuevoProducto.name.trim()} al inventario.`)
       setNuevoProducto(NUEVO_PRODUCTO_VACIO)
       setMostrarFormulario(false)
@@ -250,7 +289,7 @@ export default function Inventario() {
           <div>
             <h2 className="text-base font-extrabold">Producto suelto o sin código</h2>
             <p className="mt-1 text-xs text-tinta/55">
-              Elegí cómo se vende (kilo, litro o unidad) y cargá el stock y el precio en esa misma medida.
+              Si se vende suelto, cargá el precio de los 100 g (o 100 ml) como lo tenés en el mostrador, y el stock en kilos (o litros).
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
@@ -277,10 +316,8 @@ export default function Inventario() {
                 className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
               >
                 <option value="unidad">Unidad</option>
-                <option value="kg">Kilogramo (kg)</option>
-                <option value="g">Gramo (g)</option>
-                <option value="l">Litro (l)</option>
-                <option value="ml">Mililitro (ml)</option>
+                <option value="kg">Peso (suelto, por gramos)</option>
+                <option value="l">Líquido (suelto, por ml)</option>
               </select>
             </label>
             <label className="text-xs font-semibold text-tinta/60">
@@ -314,7 +351,7 @@ export default function Inventario() {
               />
             </label>
             <label className="text-xs font-semibold text-tinta/60">
-              Stock ({nuevoProducto.unit})
+              Stock ({nuevoProducto.unit === 'unidad' ? 'unidades' : nuevoProducto.unit})
               <input
                 required
                 min="0"
@@ -328,7 +365,7 @@ export default function Inventario() {
               />
             </label>
             <label className="text-xs font-semibold text-tinta/60">
-              Stock mínimo ({nuevoProducto.unit})
+              Stock mínimo ({nuevoProducto.unit === 'unidad' ? 'unidades' : nuevoProducto.unit})
               <input
                 required
                 min="0"
@@ -342,7 +379,9 @@ export default function Inventario() {
               />
             </label>
             <label className="text-xs font-semibold text-tinta/60">
-              Precio de costo
+              {esSuelto(nuevoProducto.unit)
+                ? `Costo de 100 ${medidaChica(nuevoProducto.unit)}`
+                : 'Precio de costo'}
               <input
                 required
                 min="0"
@@ -354,9 +393,12 @@ export default function Inventario() {
                 }
                 className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
               />
+              <AyudaPrecio valor={nuevoProducto.costPrice} unit={nuevoProducto.unit} />
             </label>
             <label className="text-xs font-semibold text-tinta/60">
-              Precio de venta / {nuevoProducto.unit}
+              {esSuelto(nuevoProducto.unit)
+                ? `Precio de 100 ${medidaChica(nuevoProducto.unit)}`
+                : 'Precio de venta'}
               <input
                 required
                 min="0.01"
@@ -368,6 +410,7 @@ export default function Inventario() {
                 }
                 className="mt-1 w-full rounded-lg border border-borde bg-papel px-3 py-2.5 text-sm font-bold text-tinta"
               />
+              <AyudaPrecio valor={nuevoProducto.salePrice} unit={nuevoProducto.unit} />
             </label>
             <label className="col-span-2 text-xs font-semibold text-tinta/60">
               Fecha de vencimiento (opcional)
@@ -506,7 +549,7 @@ export default function Inventario() {
               </div>
               <div className="flex shrink-0 flex-col items-end">
                 <span className="text-sm font-extrabold tabular-nums">
-                  {formatPesos(product.salePrice)}
+                  {etiquetaPrecio(product.salePrice, product.unit, formatPesos)}
                 </span>
                 <span
                   className={`mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -515,7 +558,9 @@ export default function Inventario() {
                       : 'bg-verde/10 text-verde'
                   }`}
                 >
-                  {product.stock} {product.unit ?? 'unidad'}
+                  {esSuelto(product.unit)
+                    ? formatCantidad(product.stock, product.unit)
+                    : `${formatCantidad(product.stock, product.unit)} u.`}
                 </span>
               </div>
               <button
@@ -547,7 +592,9 @@ export default function Inventario() {
                 className="grid grid-cols-2 gap-2 border-t border-borde p-3"
               >
                 <label className="text-[11px] font-semibold text-tinta/55">
-                  Precio de costo
+                  {esSuelto(product.unit)
+                    ? `Costo de 100 ${medidaChica(product.unit)}`
+                    : 'Precio de costo'}
                   <input
                     required
                     min="0"
@@ -561,7 +608,9 @@ export default function Inventario() {
                   />
                 </label>
                 <label className="text-[11px] font-semibold text-tinta/55">
-                  Precio de venta
+                  {esSuelto(product.unit)
+                    ? `Precio de 100 ${medidaChica(product.unit)}`
+                    : 'Precio de venta'}
                   <input
                     required
                     min="0"
@@ -573,6 +622,7 @@ export default function Inventario() {
                     }
                     className="mt-1 w-full rounded-lg border border-borde bg-papel px-2.5 py-2 text-sm font-bold text-tinta"
                   />
+                  <AyudaPrecio valor={editForm.salePrice} unit={product.unit} />
                 </label>
                 <label className="text-[11px] font-semibold text-tinta/55">
                   Stock actual ({product.unit ?? 'unidad'})

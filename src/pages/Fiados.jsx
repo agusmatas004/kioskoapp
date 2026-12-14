@@ -12,12 +12,20 @@ import {
 import { useKiosco } from '../context/KioscoContext'
 import { METODOS_PAGO } from '../lib/models'
 import { formatPesos } from '../lib/formato'
+import { esSuelto, formatCantidad } from '../lib/sueltos'
 
-function fechaCorta(value) {
-  return new Date(value).toLocaleDateString('es-AR', {
+function fechaYHora(value) {
+  const fecha = new Date(value)
+  const dia = fecha.toLocaleDateString('es-AR', {
     day: '2-digit',
-    month: 'short',
+    month: '2-digit',
+    year: 'numeric',
   })
+  const hora = fecha.toLocaleTimeString('es-AR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${dia} · ${hora}`
 }
 
 export default function Fiados() {
@@ -435,23 +443,52 @@ export default function Fiados() {
                     {[...customer.transactions].reverse().map((transaction) => (
                       <li
                         key={transaction.id}
-                        className="flex items-center justify-between gap-2 text-xs"
+                        className="rounded-lg bg-papel px-3 py-2 text-xs"
                       >
-                        <span className="truncate text-tinta/60">
-                          {transaction.type === 'cargo' ? 'Cargo' : 'Pago'}
-                          {transaction.note ? ` (${transaction.note})` : ''} ·{' '}
-                          {fechaCorta(transaction.date)}
-                        </span>
-                        <b
-                          className={`shrink-0 ${
-                            transaction.type === 'cargo'
-                              ? 'text-alerta'
-                              : 'text-verde'
-                          }`}
-                        >
-                          {transaction.type === 'cargo' ? '+' : '−'}
-                          {formatPesos(transaction.amount)}
-                        </b>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-tinta">
+                              {transaction.type === 'cargo' ? 'Fiado' : 'Pagó'}
+                              {transaction.note ? (
+                                <span className="font-medium text-tinta/60">
+                                  {' '}· {transaction.note}
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-[11px] text-tinta/50 tabular-nums">
+                              {fechaYHora(transaction.date)}
+                            </p>
+                          </div>
+                          <b
+                            className={`shrink-0 tabular-nums ${
+                              transaction.type === 'cargo'
+                                ? 'text-alerta'
+                                : 'text-verde'
+                            }`}
+                          >
+                            {transaction.type === 'cargo' ? '+' : '−'}
+                            {formatPesos(transaction.amount)}
+                          </b>
+                        </div>
+                        {transaction.items?.length > 0 && (
+                          <ul className="mt-1.5 space-y-0.5 border-t border-borde pt-1.5">
+                            {transaction.items.map((item, itemIndex) => (
+                              <li
+                                key={itemIndex}
+                                className="flex justify-between gap-2 text-[11px] text-tinta/65"
+                              >
+                                <span className="truncate">
+                                  {esSuelto(item.unit)
+                                    ? `${formatCantidad(item.quantity, item.unit)} de ${item.name}`
+                                    : `${formatCantidad(item.quantity, item.unit)} × ${item.name}`}
+                                </span>
+                                <span className="shrink-0 tabular-nums">
+                                  {formatPesos(item.subtotal)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </li>
                     ))}
                   </ul>

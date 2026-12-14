@@ -37,6 +37,13 @@ function mapClienteRow(row) {
       amount: Number(movement.monto),
       paymentMethod: movement.medio_pago,
       note: movement.nota ?? '',
+      // Qué se llevó (solo en los fiados que vienen de una venta).
+      items: (movement.ventas?.venta_items ?? []).map((item) => ({
+        name: item.nombre_producto,
+        quantity: Number(item.cantidad),
+        unit: item.productos_kiosco?.unidad_medida ?? 'unidad',
+        subtotal: Number(item.cantidad) * Number(item.precio_venta_unitario),
+      })),
     }))
     .sort((a, b) => new Date(a.date) - new Date(b.date))
 
@@ -205,7 +212,9 @@ export function KioscoProvider({ children }) {
   const cargarClientes = useCallback(async (kioscoId) => {
     const { data, error } = await supabase
       .from('clientes')
-      .select('id, nombre, telefono, movimientos_cuenta(id, tipo, monto, nota, creado_en, medio_pago)')
+      .select(
+        'id, nombre, telefono, movimientos_cuenta(id, tipo, monto, nota, creado_en, medio_pago, ventas(venta_items(nombre_producto, cantidad, precio_venta_unitario, productos_kiosco(unidad_medida))))'
+      )
       .eq('kiosco_id', kioscoId)
       .order('nombre')
     if (error) throw error
@@ -645,6 +654,12 @@ export function KioscoProvider({ children }) {
                       date: new Date().toISOString(),
                       type: 'cargo',
                       amount: total,
+                      items: items.map((it) => ({
+                        name: it.name,
+                        quantity: Number(it.quantity),
+                        unit: it.unit ?? 'unidad',
+                        subtotal: Number(it.quantity) * Number(it.unitPrice),
+                      })),
                     },
                   ],
                 }

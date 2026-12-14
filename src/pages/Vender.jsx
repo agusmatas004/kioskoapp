@@ -6,6 +6,7 @@ import {
   Camera,
   CheckCircle2,
   Minus,
+  Pencil,
   Plus,
   ScanBarcode,
   Smartphone,
@@ -16,6 +17,8 @@ import { useKiosco } from '../context/KioscoContext'
 import { METODOS_PAGO } from '../lib/models'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
+import CantidadSuelto from '../components/CantidadSuelto'
+import { esSuelto, etiquetaPrecio, formatCantidad } from '../lib/sueltos'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 
 function playBeep() {
@@ -51,6 +54,8 @@ export default function Vender() {
   const [error, setError] = useState('')
   const [cobrando, setCobrando] = useState(false)
   const [ultimaVenta, setUltimaVenta] = useState(null)
+  // Producto suelto al que se le está eligiendo la cantidad (index = fila del carrito si se edita).
+  const [suelto, setSuelto] = useState(null)
   const inputRef = useRef(null)
   const scannerChannelRef = useRef(null)
   const ultimoScanRef = useRef({ codigo: '', ts: 0 })
@@ -74,6 +79,12 @@ export default function Vender() {
     (product) => {
       if (product.stock <= 0) {
         setError(`No queda stock de ${product.name}.`)
+        return
+      }
+      if (esSuelto(product.unit)) {
+        setError('')
+        setBusqueda('')
+        setSuelto({ producto: product, index: null })
         return
       }
       agregarAlCarrito({
@@ -233,6 +244,41 @@ export default function Vender() {
         )
         .filter((item) => item.quantity > 0)
     )
+  }
+
+  const confirmarSuelto = useCallback(
+    (cantidad) => {
+      if (!suelto) return
+      const { producto, index } = suelto
+      if (index != null) {
+        setCarrito((prev) =>
+          prev.map((item, itemIndex) =>
+            itemIndex === index ? { ...item, quantity: cantidad } : item
+          )
+        )
+      } else {
+        agregarAlCarrito({
+          productId: producto.id,
+          name: producto.name,
+          brand: producto.brand,
+          unit: producto.unit,
+          quantity: cantidad,
+          unitPrice: producto.salePrice,
+          costPrice: producto.costPrice,
+          stock: producto.stock,
+        })
+        setAvisoScan(`Agregado: ${formatCantidad(cantidad, producto.unit)} de ${producto.name}`)
+      }
+      setSuelto(null)
+      inputRef.current?.focus()
+    },
+    [suelto, agregarAlCarrito]
+  )
+
+  const cerrarSuelto = useCallback(() => setSuelto(null), [])
+
+  function quitarDelCarrito(index) {
+    setCarrito((prev) => prev.filter((_, itemIndex) => itemIndex !== index))
   }
 
   function establecerCantidad(index, valor) {
@@ -403,11 +449,11 @@ export default function Vender() {
                         {product.name}
                       </span>
                       <span className="block text-xs text-tinta/50">
-                        {product.brand} · Stock {product.stock}
+                        {product.brand ? `${product.brand} · ` : ''}Stock {formatCantidad(product.stock, product.unit)}
                       </span>
                     </span>
                     <b className="shrink-0 text-sm tabular-nums">
-                      {formatPesos(product.salePrice)}
+                      {etiquetaPrecio(product.salePrice, product.unit, formatPesos)}
                     </b>
                   </button>
                 </li>
@@ -456,7 +502,7 @@ export default function Vender() {
                   {product.name}
                 </span>
                 <span className="text-[10px] font-semibold text-tinta/55">
-                  {formatPesos(product.salePrice)} / {product.unit ?? 'unidad'}
+                  {etiquetaPrecio(product.salePrice, product.unit, formatPesos)}
                 </span>
               </button>
             ))}
@@ -524,9 +570,36 @@ export default function Vender() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold">{item.name}</p>
                     <p className="text-xs text-tinta/50 tabular-nums">
-                      {formatPesos(item.unitPrice)} / {item.unit ?? 'unidad'}
+                      {etiquetaPrecio(item.unitPrice, item.unit, formatPesos)}
                     </p>
                   </div>
+                  {esSuelto(item.unit) ? (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Quitar ${item.name}`}
+                      onClick={() => quitarDelCarrito(index)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-papel"
+                    >
+                      <Trash2 className="h-4 w-4 text-alerta" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Cambiar cantidad de ${item.name}`}
+                      onClick={() => {
+                        const producto = productos.find((p) => p.id === item.productId)
+                        setSuelto({
+                          producto: producto ?? { ...item, id: item.productId, salePrice: item.unitPrice },
+                          index,
+                        })
+                      }}
+                      className="flex h-8 min-w-[4.5rem] items-center justify-center gap-1 rounded-lg bg-sol/15 px-2 text-xs font-extrabold tabular-nums text-tinta"
+                    >
+                      <Pencil className="h-3 w-3 text-sol" aria-hidden="true" />
+                      {formatCantidad(item.quantity, item.unit)}
+                    </button>
+                  </div>
+                  ) : (
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -567,6 +640,7 @@ export default function Vender() {
                       <Plus className="h-4 w-4" />
                     </button>
                   </div>
+                  )}
                   <b className="w-16 shrink-0 text-right text-sm tabular-nums">
                     {formatPesos(item.unitPrice * item.quantity)}
                   </b>
@@ -645,6 +719,17 @@ export default function Vender() {
             )}
           </div>
         </form>
+      )}
+      {suelto && (
+        <CantidadSuelto
+          key={`${suelto.producto.id}-${suelto.index ?? 'nuevo'}`}
+          producto={suelto.producto}
+          cantidadInicial={
+            suelto.index != null ? carrito[suelto.index]?.quantity ?? null : null
+          }
+          onConfirmar={confirmarSuelto}
+          onCerrar={cerrarSuelto}
+        />
       )}
     </main>
   )
