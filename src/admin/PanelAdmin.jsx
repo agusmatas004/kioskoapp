@@ -19,6 +19,11 @@ import {
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { formatPesos } from '../lib/formato'
 import { PRECIO_ANUAL_ARS, PRECIO_MENSUAL_ARS } from '../lib/precios'
+import {
+  KioscosSkeleton,
+  ListaSkeleton,
+  TarjetasResumenSkeleton,
+} from '../components/Skeleton'
 
 const DIA_MS = 86400000
 const DIAS_AVISO = 7
@@ -396,6 +401,8 @@ export default function PanelAdmin({ email, onSalir }) {
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [ahoraMs, setAhoraMs] = useState(() => Date.now())
+  const [listo, setListo] = useState(false)
+  const primeraCarga = cargando && !listo
 
   const cargar = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
@@ -419,6 +426,7 @@ export default function PanelAdmin({ email, onSalir }) {
       setError('No se pudieron cargar los datos del panel.')
     } finally {
       setCargando(false)
+      setListo(true)
     }
   }, [])
 
@@ -613,7 +621,17 @@ export default function PanelAdmin({ email, onSalir }) {
           </p>
         )}
 
-        {vista === 'resumen' && (
+        {vista === 'resumen' && primeraCarga && (
+          <>
+            <TarjetasResumenSkeleton />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <ListaSkeleton filas={6} />
+              <ListaSkeleton filas={5} />
+            </div>
+          </>
+        )}
+
+        {vista === 'resumen' && !primeraCarga && (
           <>
             <section className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
               <div className="col-span-2 rounded-2xl border border-sol/30 bg-sol/10 p-4 md:col-span-1">
@@ -717,6 +735,8 @@ export default function PanelAdmin({ email, onSalir }) {
               </div>
             </div>
 
+            {primeraCarga && <KioscosSkeleton />}
+            {!primeraCarga && (
             <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
               {filtrados.map((item) => {
                 const categoria = clasificar(item, ahoraMs)
@@ -818,10 +838,13 @@ export default function PanelAdmin({ email, onSalir }) {
                 </li>
               )}
             </ul>
+            )}
           </>
         )}
 
-        {vista === 'pagos' && (
+        {vista === 'pagos' && primeraCarga && <ListaSkeleton filas={6} />}
+
+        {vista === 'pagos' && !primeraCarga && (
           <>
             <GraficoIngresos ingresos={ingresos} />
             <ListaPagos pagos={pagos} titulo={`Todos los pagos (${pagos.length})`} />

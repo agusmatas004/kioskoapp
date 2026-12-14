@@ -10,6 +10,7 @@ import {
 import { useKiosco } from '../context/KioscoContext'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { DEMO_REPORTES } from '../lib/demoData'
+import { Skeleton } from '../components/Skeleton'
 import { formatPesos } from '../lib/formato'
 import { METODOS_PAGO } from '../lib/models'
 
@@ -213,20 +214,22 @@ export default function Reportes() {
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-xs font-semibold text-tinta/50">{datosActuales.titulo}</p>
-            <p className="mt-1 text-3xl font-extrabold tracking-tight text-sol tabular-nums">
-              {formatPesos(datosActuales.ganancia)}
-            </p>
+            {cargando ? (
+              <Skeleton className="mt-2 h-8 w-36" />
+            ) : (
+              <p className="mt-1 text-3xl font-extrabold tracking-tight text-sol tabular-nums">
+                {formatPesos(datosActuales.ganancia)}
+              </p>
+            )}
           </div>
-          {cargando && (
-            <span className="text-[11px] font-semibold text-tinta/45">
-              Actualizando...
-            </span>
-          )}
         </div>
         <p className="mt-4 text-[11px] font-semibold text-tinta/45">
           Ventas por franja horaria
         </p>
         <div className="mt-2 h-40 w-full">
+          {cargando ? (
+            <Skeleton className="h-full w-full rounded-xl" />
+          ) : (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={datosActuales.barras} margin={{ top: 4, right: 0, left: -20, bottom: 0 }}>
               <XAxis
@@ -261,6 +264,7 @@ export default function Reportes() {
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+          )}
         </div>
       </section>
 

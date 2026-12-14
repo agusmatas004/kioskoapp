@@ -142,12 +142,10 @@ export default function Inicio({ theme, toggleTheme }) {
         </button>
         <button
           type="button"
-          onClick={() =>
-            navigate('/escanear', { state: { returnTo: volverA } })
-          }
+          onClick={() => navigate('/inventario')}
           className="rounded-xl border border-borde bg-white py-3.5 text-sm font-extrabold text-tinta"
         >
-          + Producto
+          + Cargar productos
         </button>
       </div>
 

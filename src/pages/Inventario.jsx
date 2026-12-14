@@ -1,5 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Camera, Check, ChevronDown, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import {
+  Camera,
+  Check,
+  ChevronDown,
+  Package,
+  Pencil,
+  ScanBarcode,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useKiosco } from '../context/KioscoContext'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
@@ -32,6 +43,7 @@ export default function Inventario() {
     eliminarProducto,
     subirPreciosPorMarca,
   } = useKiosco()
+  const navigate = useNavigate()
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState('todos')
   const [editandoId, setEditandoId] = useState(null)
@@ -180,23 +192,55 @@ export default function Inventario() {
             Inventario
           </h1>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-tinta/60">
-            {productos.length} productos
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setError('')
-              setMostrarFormulario((visible) => !visible)
-            }}
-            className="flex items-center gap-1.5 rounded-xl bg-sol px-3 py-2 text-xs font-extrabold text-[#121316]"
-          >
-            {mostrarFormulario ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {mostrarFormulario ? 'Cerrar' : 'Cargar nuevo producto'}
-          </button>
-        </div>
+        <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-tinta/60">
+          {productos.length} productos
+        </span>
       </header>
+
+      <section aria-label="Cargar productos" className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() =>
+            navigate('/escanear', { state: { returnTo: '/inventario' } })
+          }
+          className="flex items-center gap-3 rounded-2xl bg-sol p-3.5 text-left text-[#121316]"
+        >
+          <ScanBarcode className="h-6 w-6 shrink-0" />
+          <span>
+            <span className="block text-sm font-extrabold">Con código de barras</span>
+            <span className="block text-[11px] font-semibold opacity-75">
+              Escaneá el producto
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-expanded={mostrarFormulario}
+          onClick={() => {
+            setError('')
+            setMostrarFormulario((visible) => !visible)
+          }}
+          className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left ${
+            mostrarFormulario
+              ? 'border-sol bg-sol/10 text-tinta'
+              : 'border-borde bg-white text-tinta'
+          }`}
+        >
+          {mostrarFormulario ? (
+            <X className="h-6 w-6 shrink-0 text-sol" />
+          ) : (
+            <Package className="h-6 w-6 shrink-0 text-sol" />
+          )}
+          <span>
+            <span className="block text-sm font-extrabold">
+              {mostrarFormulario ? 'Cerrar' : 'Suelto o sin código'}
+            </span>
+            <span className="block text-[11px] font-semibold text-tinta/55">
+              Por kilo, litro o unidad
+            </span>
+          </span>
+        </button>
+      </section>
 
       {mostrarFormulario && (
         <form
@@ -204,9 +248,9 @@ export default function Inventario() {
           className="space-y-3 rounded-2xl border border-borde bg-white p-4"
         >
           <div>
-            <h2 className="text-base font-extrabold">Nuevo producto</h2>
+            <h2 className="text-base font-extrabold">Producto suelto o sin código</h2>
             <p className="mt-1 text-xs text-tinta/55">
-              Para productos sueltos, elegí la unidad y cargá el stock y el precio en esa misma medida.
+              Elegí cómo se vende (kilo, litro o unidad) y cargá el stock y el precio en esa misma medida.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2.5">

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { LoaderCircle, LockKeyhole, LogOut } from 'lucide-react'
+import { LockKeyhole, LogOut } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import PanelAdmin from './PanelAdmin'
+import { PanelSkeleton } from '../components/Skeleton'
 
 function Centrado({ children }) {
   return (
@@ -119,11 +120,7 @@ export default function AdminApp() {
   }
 
   if (session === undefined || (session && esAdmin === null)) {
-    return (
-      <Centrado>
-        <LoaderCircle className="h-6 w-6 animate-spin text-sol" />
-      </Centrado>
-    )
+    return <PanelSkeleton />
   }
 
   if (!session) return <Ingreso />

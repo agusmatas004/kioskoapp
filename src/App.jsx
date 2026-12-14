@@ -12,17 +12,14 @@ import Caja from './pages/Caja'
 import Fiados from './pages/Fiados'
 import Suscripcion from './pages/Suscripcion'
 import { useSuscripcion } from './hooks/useSuscripcion'
+import { AppSkeleton } from './components/Skeleton'
 
 function AppRoutes({ theme, toggleTheme }) {
   const { user, loading, sessionError } = useKiosco()
   const { activo, demoMode, diasRestantes } = useSuscripcion()
 
   if (loading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center text-sm font-semibold text-tinta/60">
-        Cargando...
-      </div>
-    )
+    return <AppSkeleton />
   }
 
   if (sessionError) {

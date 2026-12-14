@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useSuscripcion } from '../hooks/useSuscripcion'
 import { formatPesos } from '../lib/formato'
+import { SuscripcionSkeleton } from '../components/Skeleton'
 
 import {
   AHORRO_ANUAL_ARS,
@@ -119,11 +120,7 @@ export default function Suscripcion({ bloqueada = false }) {
   }
 
   if (loading) {
-    return (
-      <main className="mx-auto flex min-h-[60dvh] max-w-md items-center justify-center px-4">
-        <p className="text-sm font-semibold text-tinta/60">Cargando suscripción...</p>
-      </main>
-    )
+    return <SuscripcionSkeleton />
   }
 
   const accesoHastaVencimiento = estado === 'pausada' && activo && !demoMode
