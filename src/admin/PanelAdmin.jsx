@@ -13,6 +13,7 @@ import {
   Search,
   ShieldCheck,
   Store,
+  Undo2,
   Wallet,
   X,
 } from 'lucide-react'
@@ -387,11 +388,13 @@ const MENU = [
   { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
   { id: 'kioscos', label: 'Kioscos', icon: Store },
   { id: 'pagos', label: 'Ingresos y pagos', icon: Wallet },
+  { id: 'arrepentimientos', label: 'Arrepentimientos', icon: Undo2 },
 ]
 
 export default function PanelAdmin({ email, onSalir }) {
   const [kioscos, setKioscos] = useState([])
   const [pagos, setPagos] = useState([])
+  const [arrepentimientos, setArrepentimientos] = useState([])
   const [vista, setVista] = useState('resumen')
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState('todos')
@@ -412,14 +415,17 @@ export default function PanelAdmin({ email, onSalir }) {
     setCargando(true)
     setError('')
     try {
-      const [kioscosRes, pagosRes] = await Promise.all([
+      const [kioscosRes, pagosRes, arrepRes] = await Promise.all([
         supabase.rpc('admin_listar_kioscos'),
         supabase.rpc('admin_listar_pagos'),
+        supabase.rpc('admin_listar_arrepentimientos'),
       ])
       if (kioscosRes.error) throw kioscosRes.error
       if (pagosRes.error) throw pagosRes.error
+      if (arrepRes.error) throw arrepRes.error
       setKioscos(kioscosRes.data ?? [])
       setPagos(pagosRes.data ?? [])
+      setArrepentimientos(arrepRes.data ?? [])
       setAhoraMs(Date.now())
     } catch (err) {
       console.error('No se pudo cargar el panel', err)
@@ -464,6 +470,26 @@ export default function PanelAdmin({ email, onSalir }) {
     }
   }
 
+  async function resolverArrepentimiento(solicitud) {
+    const ok = window.confirm(
+      `¿Marcar como resuelta la solicitud #${solicitud.id} de ${solicitud.email}?\n\nHacelo después de devolver el dinero desde Mercado Pago y de desactivar su renovación.`
+    )
+    if (!ok) return
+    setError('')
+    setMensaje('')
+    try {
+      const { error: err } = await supabase.rpc('admin_resolver_arrepentimiento', {
+        p_id: solicitud.id,
+      })
+      if (err) throw err
+      setMensaje(`Solicitud #${solicitud.id} marcada como resuelta.`)
+      await cargar()
+    } catch (err) {
+      console.error('No se pudo resolver la solicitud', err)
+      setError('No se pudo marcar la solicitud como resuelta.')
+    }
+  }
+
   async function quitarAcceso(item) {
     const ok = window.confirm(
       `¿Quitarle el acceso ahora a ${item.nombre} (${item.email})?\n\nSus datos no se borran. Si paga por Mercado Pago, el próximo cobro lo vuelve a activar.`
@@ -486,6 +512,10 @@ export default function PanelAdmin({ email, onSalir }) {
       setOcupadoId(null)
     }
   }
+
+  const pendientesArrep = arrepentimientos.filter(
+    (solicitud) => solicitud.estado === 'pendiente'
+  ).length
 
   const resumen = useMemo(() => {
     const r = { total: 0, activa: 0, prueba: 0, vencida: 0, pronto: 0 }
@@ -568,6 +598,11 @@ export default function PanelAdmin({ email, onSalir }) {
               >
                 <Icon className="h-4 w-4" />
                 {item.label}
+                {item.id === 'arrepentimientos' && pendientesArrep > 0 && (
+                  <span className="ml-auto rounded-full bg-alerta px-1.5 text-[10px] font-extrabold text-white">
+                    {pendientesArrep}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -669,6 +704,20 @@ export default function PanelAdmin({ email, onSalir }) {
                 </p>
               </div>
             </section>
+
+            {pendientesArrep > 0 && (
+              <button
+                type="button"
+                onClick={() => setVista('arrepentimientos')}
+                className="flex w-full items-center gap-2 rounded-xl border border-alerta/30 bg-alerta/10 p-3 text-left text-sm font-semibold text-tinta"
+              >
+                <Undo2 className="h-4 w-4 shrink-0 text-alerta" />
+                {pendientesArrep === 1
+                  ? 'Tenés 1 pedido de arrepentimiento pendiente. Hay que devolver el dinero.'
+                  : `Tenés ${pendientesArrep} pedidos de arrepentimiento pendientes. Hay que devolver el dinero.`}
+                <span className="ml-auto text-xs font-bold text-alerta">Ver</span>
+              </button>
+            )}
 
             {resumen.pronto > 0 && (
               <button
@@ -840,6 +889,65 @@ export default function PanelAdmin({ email, onSalir }) {
             </ul>
             )}
           </>
+        )}
+
+        {vista === 'arrepentimientos' && primeraCarga && <ListaSkeleton filas={4} />}
+
+        {vista === 'arrepentimientos' && !primeraCarga && (
+          <section className="rounded-2xl border border-borde bg-white">
+            <p className="border-b border-borde p-4 text-xs text-tinta/60">
+              Pedidos del Botón de arrepentimiento. Corresponde devolver el dinero si el
+              pedido llegó dentro de los 10 días corridos desde el pago: hacé el
+              reintegro desde tu Mercado Pago (o devolvé la transferencia), quitale el
+              acceso desde Kioscos y marcá el pedido como resuelto.
+            </p>
+            {arrepentimientos.length === 0 ? (
+              <p className="p-6 text-center text-sm text-tinta/55">
+                No hay pedidos de arrepentimiento.
+              </p>
+            ) : (
+              <ul className="divide-y divide-borde">
+                {arrepentimientos.map((solicitud) => (
+                  <li key={solicitud.id} className="flex flex-wrap items-start gap-3 p-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-tinta">
+                        #{solicitud.id} · {solicitud.email}
+                        {solicitud.estado === 'pendiente' ? (
+                          <span className="ml-2 rounded-full bg-alerta/15 px-2 py-0.5 text-[10px] font-extrabold text-alerta">
+                            PENDIENTE
+                          </span>
+                        ) : (
+                          <span className="ml-2 rounded-full bg-verde/15 px-2 py-0.5 text-[10px] font-extrabold text-verde">
+                            RESUELTA
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-xs text-tinta/55">
+                        Recibido el {formatFechaHora(solicitud.creado_en)}
+                        {solicitud.kiosco_nombre &&
+                          ` · Kiosco: ${solicitud.kiosco_nombre} (${solicitud.email_cuenta})`}
+                        {!solicitud.kiosco_nombre && ' · Enviado sin iniciar sesión'}
+                      </p>
+                      {solicitud.motivo && (
+                        <p className="mt-2 rounded-lg bg-papel/60 p-2.5 text-xs text-tinta/75">
+                          {solicitud.motivo}
+                        </p>
+                      )}
+                    </div>
+                    {solicitud.estado === 'pendiente' && (
+                      <button
+                        type="button"
+                        onClick={() => resolverArrepentimiento(solicitud)}
+                        className="rounded-lg bg-verde/15 px-3 py-2 text-xs font-extrabold text-verde"
+                      >
+                        Marcar como resuelta
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
 
         {vista === 'pagos' && primeraCarga && <ListaSkeleton filas={6} />}

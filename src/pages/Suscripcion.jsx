@@ -12,6 +12,7 @@ import {
 import { useSuscripcion } from '../hooks/useSuscripcion'
 import { formatPesos } from '../lib/formato'
 import { SuscripcionSkeleton } from '../components/Skeleton'
+import { EnlacesLegales } from './Legal'
 
 import {
   AHORRO_ANUAL_ARS,
@@ -386,6 +387,7 @@ export default function Suscripcion({ bloqueada = false }) {
           Tu suscripción se renueva automáticamente cada {plan === 'anual' ? 'año' : 'mes'}.
         </p>
       )}
+      <EnlacesLegales className="pt-2" />
     </main>
   )
 }

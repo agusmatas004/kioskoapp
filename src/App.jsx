@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom'
 import { KioscoProvider, useKiosco } from './context/KioscoContext'
 import BottomNav from './components/BottomNav'
 import Inicio from './pages/Inicio'
@@ -13,10 +20,23 @@ import Fiados from './pages/Fiados'
 import Suscripcion from './pages/Suscripcion'
 import { useSuscripcion } from './hooks/useSuscripcion'
 import { AppSkeleton } from './components/Skeleton'
+import { Privacidad, Terminos } from './pages/Legal'
+import Arrepentimiento from './pages/Arrepentimiento'
 
 function AppRoutes({ theme, toggleTheme }) {
   const { user, loading, sessionError } = useKiosco()
   const { activo, demoMode, diasRestantes } = useSuscripcion()
+  const { pathname } = useLocation()
+
+  // Páginas legales: se pueden leer sin iniciar sesión.
+  const paginaLegal = {
+    '/terminos': <Terminos />,
+    '/privacidad': <Privacidad />,
+    '/arrepentimiento': <Arrepentimiento emailInicial={user?.email ?? ''} />,
+  }[pathname.replace(/\/+$/, '')]
+  if (paginaLegal) {
+    return <div className="min-h-dvh bg-papel text-tinta">{paginaLegal}</div>
+  }
 
   if (loading) {
     return <AppSkeleton />

@@ -1,5 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { VERSION_LEGAL } from '../lib/legal'
+import { EnlacesLegales } from './Legal'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -8,6 +11,7 @@ export default function Login() {
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
+  const [aceptaTerminos, setAceptaTerminos] = useState(false)
 
   async function enviar(e) {
     e.preventDefault()
@@ -16,7 +20,19 @@ export default function Login() {
     setCargando(true)
     try {
       if (modoRegistro) {
-        const { error: err } = await supabase.auth.signUp({ email, password })
+        if (!aceptaTerminos) {
+          throw new Error('Tenés que aceptar los Términos y la Política de Privacidad.')
+        }
+        const { error: err } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              acepto_terminos_version: VERSION_LEGAL,
+              acepto_terminos_en: new Date().toISOString(),
+            },
+          },
+        })
         if (err) throw err
         setMensaje('Revisá tu email para confirmar la cuenta.')
       } else {
@@ -73,6 +89,29 @@ export default function Login() {
           />
         </label>
 
+        {modoRegistro && (
+          <label className="flex items-start gap-2.5 text-xs font-medium text-tinta/70">
+            <input
+              type="checkbox"
+              required
+              checked={aceptaTerminos}
+              onChange={(e) => setAceptaTerminos(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-sol)]"
+            />
+            <span>
+              Leí y acepto los{' '}
+              <Link to="/terminos" className="font-bold text-sol underline">
+                Términos y Condiciones
+              </Link>{' '}
+              y la{' '}
+              <Link to="/privacidad" className="font-bold text-sol underline">
+                Política de Privacidad
+              </Link>
+              .
+            </span>
+          </label>
+        )}
+
         {error && (
           <p role="alert" className="text-xs font-semibold text-red-600">
             {error}
@@ -108,6 +147,8 @@ export default function Login() {
             : '¿Primera vez? Crear cuenta'}
         </button>
       </form>
+
+      <EnlacesLegales className="mt-6" />
     </main>
   )
 }
