@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import CampoContrasena from '../components/CampoContrasena'
 
 // Pantalla a la que llega el usuario desde el enlace de "Olvidé mi contraseña".
 // Supabase inicia la sesión con el enlace; acá solo se elige la clave nueva.
@@ -105,31 +106,23 @@ export default function NuevaContrasena() {
 
         {estado === 'listo' && (
           <form onSubmit={guardar} className="space-y-3.5">
-            <label className="block text-xs font-semibold text-tinta/70">
-              Contraseña nueva
-              <input
-                required
-                type="password"
-                minLength={6}
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="mt-1 w-full rounded-xl border border-tinta/15 bg-papel px-4 py-3 text-sm text-tinta"
-              />
-            </label>
-            <label className="block text-xs font-semibold text-tinta/70">
-              Repetila
-              <input
-                required
-                type="password"
-                minLength={6}
-                autoComplete="new-password"
-                value={repetir}
-                onChange={(e) => setRepetir(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-tinta/15 bg-papel px-4 py-3 text-sm text-tinta"
-              />
-            </label>
+            <CampoContrasena
+              label="Contraseña nueva"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Mínimo 6 caracteres"
+            />
+            <CampoContrasena
+              label="Repetila"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={repetir}
+              onChange={(e) => setRepetir(e.target.value)}
+            />
             {error && (
               <p role="alert" className="text-xs font-semibold text-red-600">
                 {error}

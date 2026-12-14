@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { VERSION_LEGAL } from '../lib/legal'
 import { EnlacesLegales } from './Legal'
+import CampoContrasena from '../components/CampoContrasena'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -106,18 +107,15 @@ export default function Login() {
         )}
 
         {!modoRecuperar && (
-        <label className="block text-xs font-semibold text-tinta/70">
-          Contraseña
-          <input
+          <CampoContrasena
+            label="Contraseña"
             required
-            type="password"
             minLength={6}
+            autoComplete={modoRegistro ? 'new-password' : 'current-password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Mínimo 6 caracteres"
-            className="mt-1 w-full rounded-xl border border-tinta/15 bg-papel px-4 py-3 text-sm text-tinta"
           />
-        </label>
         )}
 
         {modo === 'entrar' && (
