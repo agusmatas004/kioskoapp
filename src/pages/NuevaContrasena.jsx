@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import CampoContrasena from '../components/CampoContrasena'
+import { traducirErrorAuth } from '../lib/erroresAuth'
 
 // Pantalla a la que llega el usuario desde el enlace de "Olvidé mi contraseña".
 // Supabase inicia la sesión con el enlace; acá solo se elige la clave nueva.
@@ -45,11 +46,7 @@ export default function NuevaContrasena() {
     const { error: err } = await supabase.auth.updateUser({ password })
     setGuardando(false)
     if (err) {
-      setError(
-        err.message?.includes('different')
-          ? 'La contraseña nueva tiene que ser distinta de la anterior.'
-          : err.message || 'No se pudo guardar la contraseña.'
-      )
+      setError(traducirErrorAuth(err, 'No se pudo guardar la contraseña.'))
       return
     }
     setEstado('guardada')

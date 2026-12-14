@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { VERSION_LEGAL } from '../lib/legal'
 import { EnlacesLegales } from './Legal'
 import CampoContrasena from '../components/CampoContrasena'
+import { traducirErrorAuth } from '../lib/erroresAuth'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -62,7 +63,7 @@ export default function Login() {
         if (err) throw err
       }
     } catch (err) {
-      setError(err.message || 'No se pudo iniciar sesión.')
+      setError(traducirErrorAuth(err, err.message || 'No se pudo iniciar sesión.'))
     } finally {
       setCargando(false)
     }
