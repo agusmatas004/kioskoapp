@@ -1,6 +1,6 @@
 // Datos del responsable del servicio que aparecen en los documentos legales.
 export const RESPONSABLE = {
-  nombre: 'Matías Agustín Matas',
+  nombre: 'Matías Agustín Matas Molina',
   servicio: 'Lexi',
   cuit: '20-45443230-5',
   domicilio: 'Tucumán, Argentina',
