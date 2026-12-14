@@ -7,11 +7,20 @@ import { EnlacesLegales } from './Legal'
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [modoRegistro, setModoRegistro] = useState(false)
+  // 'entrar' | 'registro' | 'recuperar'
+  const [modo, setModo] = useState('entrar')
+  const modoRegistro = modo === 'registro'
+  const modoRecuperar = modo === 'recuperar'
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [aceptaTerminos, setAceptaTerminos] = useState(false)
+
+  function cambiarModo(nuevo) {
+    setModo(nuevo)
+    setError('')
+    setMensaje('')
+  }
 
   async function enviar(e) {
     e.preventDefault()
@@ -19,7 +28,16 @@ export default function Login() {
     setMensaje('')
     setCargando(true)
     try {
-      if (modoRegistro) {
+      if (modoRecuperar) {
+        const { error: err } = await supabase.auth.resetPasswordForEmail(
+          email,
+          { redirectTo: `${window.location.origin}/nueva-contrasena` }
+        )
+        if (err) throw err
+        setMensaje(
+          'Si ese email tiene una cuenta, te mandamos un enlace para elegir una contraseña nueva. Revisá también la carpeta de spam.'
+        )
+      } else if (modoRegistro) {
         if (!aceptaTerminos) {
           throw new Error('Tenés que aceptar los Términos y la Política de Privacidad.')
         }
@@ -56,7 +74,11 @@ export default function Login() {
           Kiosco App
         </p>
         <h1 className="mt-1 text-2xl font-extrabold">
-          {modoRegistro ? 'Crear cuenta' : 'Ingresar a tu kiosco'}
+          {modoRegistro
+            ? 'Crear cuenta'
+            : modoRecuperar
+              ? 'Recuperar contraseña'
+              : 'Ingresar a tu kiosco'}
         </h1>
       </div>
 
@@ -76,6 +98,14 @@ export default function Login() {
           />
         </label>
 
+        {modoRecuperar && (
+          <p className="text-xs font-medium text-tinta/65">
+            Escribí el email con el que te registraste y te mandamos un enlace
+            para elegir una contraseña nueva.
+          </p>
+        )}
+
+        {!modoRecuperar && (
         <label className="block text-xs font-semibold text-tinta/70">
           Contraseña
           <input
@@ -88,6 +118,17 @@ export default function Login() {
             className="mt-1 w-full rounded-xl border border-tinta/15 bg-papel px-4 py-3 text-sm text-tinta"
           />
         </label>
+        )}
+
+        {modo === 'entrar' && (
+          <button
+            type="button"
+            onClick={() => cambiarModo('recuperar')}
+            className="-mt-1 block text-xs font-semibold text-sol underline"
+          >
+            ¿Olvidaste tu contraseña?
+          </button>
+        )}
 
         {modoRegistro && (
           <label className="flex items-start gap-2.5 text-xs font-medium text-tinta/70">
@@ -127,24 +168,24 @@ export default function Login() {
           className="w-full rounded-2xl bg-sol py-3.5 text-sm font-extrabold text-tinta transition-transform active:scale-[0.98] disabled:opacity-60"
         >
           {cargando
-            ? 'Ingresando...'
+            ? modoRecuperar
+              ? 'Enviando...'
+              : 'Ingresando...'
             : modoRegistro
               ? 'Crear cuenta'
-              : 'Entrar'}
+              : modoRecuperar
+                ? 'Enviar enlace'
+                : 'Entrar'}
         </button>
 
         <button
           type="button"
-          onClick={() => {
-            setModoRegistro((m) => !m)
-            setError('')
-            setMensaje('')
-          }}
+          onClick={() => cambiarModo(modo === 'entrar' ? 'registro' : 'entrar')}
           className="w-full py-1 text-xs font-semibold text-tinta/60 underline"
         >
-          {modoRegistro
-            ? 'Ya tengo cuenta, entrar'
-            : '¿Primera vez? Crear cuenta'}
+          {modo === 'entrar'
+            ? '¿Primera vez? Crear cuenta'
+            : 'Volver a entrar con mi contraseña'}
         </button>
       </form>
 

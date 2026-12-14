@@ -22,6 +22,7 @@ import { useSuscripcion } from './hooks/useSuscripcion'
 import { AppSkeleton } from './components/Skeleton'
 import { Privacidad, Terminos } from './pages/Legal'
 import Arrepentimiento from './pages/Arrepentimiento'
+import NuevaContrasena from './pages/NuevaContrasena'
 
 function AppRoutes({ theme, toggleTheme }) {
   const { user, loading, sessionError } = useKiosco()
@@ -33,6 +34,8 @@ function AppRoutes({ theme, toggleTheme }) {
     '/terminos': <Terminos />,
     '/privacidad': <Privacidad />,
     '/arrepentimiento': <Arrepentimiento emailInicial={user?.email ?? ''} />,
+    // Va antes del bloqueo por suscripción: un kiosco pausado también puede cambiar su clave.
+    '/nueva-contrasena': <NuevaContrasena />,
   }[pathname.replace(/\/+$/, '')]
   if (paginaLegal) {
     return <div className="min-h-dvh bg-papel text-tinta">{paginaLegal}</div>
