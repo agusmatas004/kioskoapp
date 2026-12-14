@@ -60,8 +60,8 @@ export function mesesPorCobro(subscription: Preapproval): number {
 }
 
 export const PLANES = {
-  mensual: { meses: 1, env: 'MP_MONTHLY_AMOUNT_ARS', reason: 'Suscripción mensual Kiosco' },
-  anual: { meses: 12, env: 'MP_ANNUAL_AMOUNT_ARS', reason: 'Suscripción anual Kiosco' },
+  mensual: { meses: 1, env: 'MP_MONTHLY_AMOUNT_ARS', reason: 'Suscripción mensual Tu Kiosquito' },
+  anual: { meses: 12, env: 'MP_ANNUAL_AMOUNT_ARS', reason: 'Suscripción anual Tu Kiosquito' },
 } as const
 
 export type Plan = keyof typeof PLANES

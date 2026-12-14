@@ -1,7 +1,7 @@
 // Datos del responsable del servicio que aparecen en los documentos legales.
 export const RESPONSABLE = {
   nombre: 'Matías Agustín Matas Molina',
-  servicio: 'Lexi',
+  servicio: 'Tu Kiosquito',
   cuit: '20-45443230-5',
   domicilio: 'Tucumán, Argentina',
   email: 'ayusmatas@gmail.com',

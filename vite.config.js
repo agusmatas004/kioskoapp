@@ -24,8 +24,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/admin/],
       },
       manifest: {
-        name: 'Kiosco',
-        short_name: 'Kiosco',
+        name: 'Tu Kiosquito',
+        short_name: 'Tu Kiosquito',
         display: 'standalone',
         theme_color: '#14213D',
         background_color: '#F5F6F8',

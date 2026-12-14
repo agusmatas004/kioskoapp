@@ -62,7 +62,7 @@ export default function NuevaContrasena() {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">
       <div className="rounded-3xl bg-tinta p-6 text-white shadow-sm">
         <p className="text-xs font-bold uppercase tracking-wider text-sol">
-          Kiosco App
+          Tu Kiosquito
         </p>
         <h1 className="mt-1 text-2xl font-extrabold">Contraseña nueva</h1>
       </div>
