@@ -14,6 +14,7 @@ import {
 import { useKiosco } from '../context/KioscoContext'
 import { formatPesos } from '../lib/formato'
 import AvatarProducto from '../components/AvatarProducto'
+import CalculadoraCosto from '../components/CalculadoraCosto'
 import {
   esSuelto,
   etiquetaPrecio,
@@ -412,6 +413,18 @@ export default function Inventario() {
               />
               <AyudaPrecio valor={nuevoProducto.salePrice} unit={nuevoProducto.unit} />
             </label>
+            {esSuelto(nuevoProducto.unit) && (
+              <div className="col-span-2 -mt-1">
+                <CalculadoraCosto
+                  key={nuevoProducto.unit}
+                  unit={nuevoProducto.unit}
+                  cantidadInicial={nuevoProducto.stock}
+                  onCalcular={(costo) =>
+                    setNuevoProducto((actual) => ({ ...actual, costPrice: costo }))
+                  }
+                />
+              </div>
+            )}
             <label className="col-span-2 text-xs font-semibold text-tinta/60">
               Fecha de vencimiento (opcional)
               <input
@@ -624,6 +637,16 @@ export default function Inventario() {
                   />
                   <AyudaPrecio valor={editForm.salePrice} unit={product.unit} />
                 </label>
+                {esSuelto(product.unit) && (
+                  <div className="col-span-2 -mt-1">
+                    <CalculadoraCosto
+                      unit={product.unit}
+                      onCalcular={(costo) =>
+                        setEditForm((actual) => ({ ...actual, costPrice: costo }))
+                      }
+                    />
+                  </div>
+                )}
                 <label className="text-[11px] font-semibold text-tinta/55">
                   Stock actual ({product.unit ?? 'unidad'})
                   <input
